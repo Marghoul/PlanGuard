@@ -1,0 +1,45 @@
+# Demo: every PR that touches demo/ is checked by PlanGuard.
+# demo/ uses mock AWS credentials, so `terraform plan` runs without an AWS account.
+name: PlanGuard (demo infrastructure)
+
+on:
+  pull_request:
+    paths:
+      - "demo/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: planguard-demo-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    if: vars.PLANGUARD_API_URL != ''
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: demo
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.5"
+          terraform_wrapper: false
+
+      - name: terraform plan
+        run: |
+          terraform init -input=false
+          terraform plan -input=false -refresh=false -out=tfplan
+          terraform show -json tfplan > plan.json
+
+      - name: PlanGuard
+        uses: ./.github/actions/planguard
+        with:
+          api-url: ${{ vars.PLANGUARD_API_URL }}
+          hmac-secret: ${{ secrets.PLANGUARD_HMAC_SECRET }}
+          plan-json: demo/plan.json
+          workdir: demo

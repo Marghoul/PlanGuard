@@ -1,0 +1,104 @@
+name: PlanGuard
+description: Send a Terraform JSON plan to PlanGuard (HMAC-signed) and fail the job when merge should be blocked.
+
+inputs:
+  api-url:
+    description: PlanGuard API base URL (terraform output api_url).
+    required: true
+  hmac-secret:
+    description: Shared HMAC secret (terraform output -raw hmac_secret).
+    required: true
+  plan-json:
+    description: Path to the output of `terraform show -json tfplan`.
+    required: true
+  workdir:
+    description: Terraform directory label shown in reports.
+    required: false
+    default: "."
+  fail-on-block:
+    description: Fail this step when PlanGuard's verdict is "block".
+    required: false
+    default: "true"
+
+outputs:
+  score:
+    description: Risk score 0-100.
+    value: ${{ steps.send.outputs.score }}
+  verdict:
+    description: pass | warn | block
+    value: ${{ steps.send.outputs.verdict }}
+  url:
+    description: Dashboard link for this analysis.
+    value: ${{ steps.send.outputs.url }}
+
+runs:
+  using: composite
+  steps:
+    - id: send
+      shell: bash
+      env:
+        PG_API_URL: ${{ inputs.api-url }}
+        PG_SECRET: ${{ inputs.hmac-secret }}
+        PG_PLAN: ${{ inputs.plan-json }}
+        PG_WORKDIR: ${{ inputs.workdir }}
+        PG_FAIL_ON_BLOCK: ${{ inputs.fail-on-block }}
+        PG_REPO: ${{ github.repository }}
+        PG_PR: ${{ github.event.pull_request.number }}
+        PG_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        PG_REF: ${{ github.head_ref || github.ref_name }}
+        PG_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        set -euo pipefail
+        if [ -z "$PG_API_URL" ] || [ -z "$PG_SECRET" ]; then
+          echo "::error::PlanGuard api-url or hmac-secret is empty (secrets are not available to fork PRs)."
+          exit 1
+        fi
+        body="$(mktemp)"
+        jq -c -n \
+          --arg repo "$PG_REPO" --arg sha "$PG_SHA" --arg ref "$PG_REF" \
+          --arg workdir "$PG_WORKDIR" --arg run_url "$PG_RUN_URL" --arg pr "${PG_PR:-}" \
+          --slurpfile plan "$PG_PLAN" \
+          '{repo: $repo, sha: $sha, ref: $ref, workdir: $workdir, run_url: $run_url,
+            pr: (if $pr == "" then null else ($pr | tonumber) end), plan: $plan[0]}' > "$body"
+
+        ts="$(date +%s)"
+        sig="sha256=$( { printf '%s.' "$ts"; cat "$body"; } | openssl dgst -sha256 -hmac "$PG_SECRET" -hex | awk '{print $NF}')"
+
+        resp="$(mktemp)"
+        code="$(curl -sS -o "$resp" -w '%{http_code}' --max-time 60 \
+          -X POST "${PG_API_URL%/}/analyze" \
+          -H 'Content-Type: application/json' \
+          -H "X-PlanGuard-Timestamp: $ts" \
+          -H "X-PlanGuard-Signature: $sig" \
+          --data-binary @"$body")"
+
+        if [ "$code" != "200" ]; then
+          echo "::error::PlanGuard API returned HTTP $code: $(cat "$resp")"
+          exit 1
+        fi
+
+        score="$(jq -r .score "$resp")"
+        verdict="$(jq -r .verdict "$resp")"
+        url="$(jq -r .url "$resp")"
+        headline="$(jq -r .headline "$resp")"
+        cost="$(jq -r .monthly_cost_delta "$resp")"
+        {
+          echo "score=$score"
+          echo "verdict=$verdict"
+          echo "url=$url"
+        } >> "$GITHUB_OUTPUT"
+
+        {
+          echo "### 🛡️ PlanGuard: $headline"
+          echo ""
+          echo "- Вердикт: **$verdict**"
+          echo "- Стоимость: **\$$cost/мес**"
+          echo "- Находок: $(jq -r .findings "$resp")"
+          echo "- [Открыть в дашборде]($url)"
+        } >> "$GITHUB_STEP_SUMMARY"
+
+        echo "PlanGuard: $headline, verdict=$verdict, $url"
+        if [ "$verdict" = "block" ] && [ "$PG_FAIL_ON_BLOCK" = "true" ]; then
+          echo "::error::PlanGuard blocked this change (score $score/100). See $url"
+          exit 1
+        fi

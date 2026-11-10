@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PlanGuard</title>
+  <meta name="description" content="PlanGuard: риски Terraform-изменений по безопасности и стоимости">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script src="config.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#/">
+      <img src="favicon.svg" alt="" width="24" height="24">
+      <span>PlanGuard</span>
+      <span id="env" class="env"></span>
+    </a>
+    <nav>
+      <a href="#/">Репозитории</a>
+      <a href="#/upload">Загрузить план</a>
+    </nav>
+  </header>
+  <main id="app" aria-live="polite"></main>
+  <footer class="footer">
+    Риски находят детерминированные правила, ИИ (Gemini) только объясняет их.
+  </footer>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

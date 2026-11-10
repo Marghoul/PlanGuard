@@ -1,0 +1,140 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.10.5",
+  "resource_changes": [
+    {
+      "address": "aws_security_group.web",
+      "mode": "managed",
+      "type": "aws_security_group",
+      "name": "web",
+      "change": {
+        "actions": ["update"],
+        "before": {
+          "name": "web-sg",
+          "ingress": [
+            {"cidr_blocks": ["0.0.0.0/0"], "ipv6_cidr_blocks": [], "from_port": 443, "to_port": 443, "protocol": "tcp", "description": "HTTPS"}
+          ]
+        },
+        "after": {
+          "name": "web-sg",
+          "ingress": [
+            {"cidr_blocks": ["0.0.0.0/0"], "ipv6_cidr_blocks": [], "from_port": 443, "to_port": 443, "protocol": "tcp", "description": "HTTPS"},
+            {"cidr_blocks": ["0.0.0.0/0"], "ipv6_cidr_blocks": [], "from_port": 22, "to_port": 22, "protocol": "tcp", "description": "SSH for debugging"}
+          ]
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "aws_instance.web",
+      "mode": "managed",
+      "type": "aws_instance",
+      "name": "web",
+      "change": {
+        "actions": ["update"],
+        "before": {"instance_type": "t3.micro", "ami": "ami-0123456789abcdef0"},
+        "after": {"instance_type": "t3.small", "ami": "ami-0123456789abcdef0"},
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "aws_s3_bucket.reports",
+      "mode": "managed",
+      "type": "aws_s3_bucket",
+      "name": "reports",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {"bucket": "planguard-demo-reports-example", "force_destroy": false},
+        "after_unknown": {"server_side_encryption_configuration": true, "arn": true, "id": true},
+        "before_sensitive": false,
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "aws_db_instance.legacy",
+      "mode": "managed",
+      "type": "aws_db_instance",
+      "name": "legacy",
+      "change": {
+        "actions": ["delete"],
+        "before": {"instance_class": "db.t3.micro", "allocated_storage": 20, "storage_encrypted": true, "password": "hunter2"},
+        "after": null,
+        "after_unknown": {},
+        "before_sensitive": {"password": true},
+        "after_sensitive": false
+      }
+    },
+    {
+      "address": "module.ci.aws_iam_policy.deploy",
+      "module_address": "module.ci",
+      "mode": "managed",
+      "type": "aws_iam_policy",
+      "name": "deploy",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {
+          "name": "deploy",
+          "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"*\",\"Resource\":\"*\"}]}"
+        },
+        "after_unknown": {"arn": true},
+        "before_sensitive": false,
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "aws_nat_gateway.main",
+      "mode": "managed",
+      "type": "aws_nat_gateway",
+      "name": "main",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {"connectivity_type": "public"},
+        "after_unknown": {"id": true},
+        "before_sensitive": false,
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "data.aws_caller_identity.current",
+      "mode": "data",
+      "type": "aws_caller_identity",
+      "name": "current",
+      "change": {"actions": ["read"], "before": null, "after": {}}
+    }
+  ],
+  "configuration": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_instance.web",
+          "type": "aws_instance",
+          "name": "web",
+          "expressions": {
+            "instance_type": {"constant_value": "t3.small"},
+            "vpc_security_group_ids": {"references": ["aws_security_group.web.id", "aws_security_group.web"]}
+          }
+        },
+        {"address": "aws_security_group.web", "type": "aws_security_group", "name": "web", "expressions": {}},
+        {"address": "aws_s3_bucket.reports", "type": "aws_s3_bucket", "name": "reports", "expressions": {"bucket": {"constant_value": "planguard-demo-reports-example"}}},
+        {"address": "aws_db_instance.legacy", "type": "aws_db_instance", "name": "legacy", "expressions": {}},
+        {"address": "aws_nat_gateway.main", "type": "aws_nat_gateway", "name": "main", "expressions": {}}
+      ],
+      "module_calls": {
+        "ci": {
+          "module": {
+            "resources": [
+              {"address": "aws_iam_policy.deploy", "type": "aws_iam_policy", "name": "deploy", "expressions": {"policy": {"references": ["var.policy"]}}}
+            ]
+          }
+        }
+      }
+    }
+  }
+}

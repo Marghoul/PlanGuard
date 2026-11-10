@@ -1,0 +1,51 @@
+{
+  "aws_instance": {
+    "t2.micro": 8.47,
+    "t3.nano": 3.80,
+    "t3.micro": 7.59,
+    "t3.small": 15.18,
+    "t3.medium": 30.37,
+    "t3.large": 60.74,
+    "t3.xlarge": 121.47,
+    "t3.2xlarge": 242.94,
+    "t4g.micro": 6.13,
+    "t4g.small": 12.26,
+    "t4g.medium": 24.53,
+    "m5.large": 70.08,
+    "m5.xlarge": 140.16,
+    "m5.2xlarge": 280.32,
+    "m6i.large": 70.08,
+    "c5.large": 62.05,
+    "c5.xlarge": 124.10,
+    "r5.large": 91.98,
+    "g4dn.xlarge": 383.98,
+    "p3.2xlarge": 2233.80,
+    "_default": 30.37
+  },
+  "aws_db_instance": {
+    "db.t3.micro": 12.41,
+    "db.t3.small": 24.82,
+    "db.t3.medium": 49.64,
+    "db.t4g.micro": 11.68,
+    "db.t4g.small": 23.36,
+    "db.m5.large": 124.10,
+    "db.r5.large": 175.20,
+    "_default": 49.64,
+    "_storage_gb": 0.115
+  },
+  "aws_elasticache_cluster": {
+    "cache.t3.micro": 12.41,
+    "cache.t3.small": 24.82,
+    "cache.m5.large": 113.88,
+    "_default": 24.82
+  },
+  "aws_nat_gateway": { "_": 32.85 },
+  "aws_lb": { "application": 16.43, "network": 16.43, "gateway": 9.13, "_default": 16.43 },
+  "aws_eip": { "_": 3.65 },
+  "aws_eks_cluster": { "_": 73.00 },
+  "aws_kms_key": { "_": 1.00 },
+  "aws_secretsmanager_secret": { "_": 0.40 },
+  "aws_route53_zone": { "_": 0.50 },
+  "aws_vpc_endpoint": { "Interface": 7.30, "Gateway": 0, "_default": 0 },
+  "aws_ebs_volume": { "gp3": 0.08, "gp2": 0.10, "io1": 0.125, "io2": 0.125, "st1": 0.045, "sc1": 0.015, "_default": 0.08 }
+}

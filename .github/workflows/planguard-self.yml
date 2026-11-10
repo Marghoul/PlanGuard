@@ -1,0 +1,63 @@
+# Dogfooding: PlanGuard checks PlanGuard's own Terraform (terraform/, dev environment).
+# Uses a read-only IAM role via GitHub OIDC — no long-lived AWS keys in GitHub.
+name: PlanGuard (self-check)
+
+on:
+  pull_request:
+    paths:
+      - "terraform/**"
+      - "src/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: planguard-self-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    # Enable after deploying dev with enable_github_oidc = true:
+    # repository variable PLANGUARD_SELF_CHECK = true
+    if: vars.PLANGUARD_SELF_CHECK == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform
+    env:
+      TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_PLAN_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.5"
+          terraform_wrapper: false
+
+      - name: terraform fmt & validate
+        run: |
+          terraform fmt -check -recursive
+          terraform init -input=false \
+            -backend-config=environments/dev.backend.hcl \
+            -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}"
+          terraform validate
+
+      - name: terraform plan (read-only, no lock)
+        run: |
+          terraform plan -input=false -lock=false -var-file=environments/dev.tfvars -out=tfplan
+          terraform show -json tfplan > plan.json
+
+      - name: PlanGuard
+        uses: ./.github/actions/planguard
+        with:
+          api-url: ${{ vars.PLANGUARD_API_URL }}
+          hmac-secret: ${{ secrets.PLANGUARD_HMAC_SECRET }}
+          plan-json: terraform/plan.json
+          workdir: terraform (dev)
