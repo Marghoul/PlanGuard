@@ -10,7 +10,7 @@ flowchart TB
     comment[Sticky-комментарий]
   end
 
-  subgraph AWS["AWS (us-east-1)"]
+  subgraph AWS["AWS (eu-north-1)"]
     subgraph edge[Edge]
       cf[CloudFront + OAC<br/>security headers, HTTPS]
     end

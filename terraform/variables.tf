@@ -22,7 +22,7 @@ variable "environment" {
 variable "aws_region" {
   description = "AWS region for all regional resources."
   type        = string
-  default     = "us-east-1"
+  default     = "eu-north-1"
 }
 
 variable "github_repository" {

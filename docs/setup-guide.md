@@ -18,7 +18,7 @@
 ## 1. AWS-доступ
 
 1. Создайте IAM-пользователя или используйте IAM Identity Center (рекомендуется) с правами администратора **только для деплоя**.
-2. `aws configure` (или `aws configure sso`), регион `us-east-1`.
+2. `aws configure` (или `aws configure sso`), регион `eu-north-1`.
 3. Проверка: `aws sts get-caller-identity`.
 4. В консоли Billing включите «Receive Free Tier Usage Alerts». Проверьте условия free tier своего аккаунта:
    у аккаунтов, созданных после 15.07.2025, действует free plan с кредитами вместо классических 12 месяцев.

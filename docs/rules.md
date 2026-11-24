@@ -35,6 +35,8 @@ score = min(100, Σ веса)       critical = 33, high = 15, medium = 8, low = 
 ## Стоимость
 
 Таблица цен — [`pricing.json`](../src/backend/planguard/pricing.json) (on-demand, us-east-1, 730 ч/мес).
+Это цены для оценки *анализируемых* планов, они не зависят от региона, где развёрнут сам PlanGuard (eu-north-1).
+В других регионах реальные цены могут отличаться на 5–15 %; при необходимости их можно переопределить в DynamoDB `pricing`.
 Terraform загружает её же в DynamoDB `pricing`; записи в таблице переопределяют встроенные цены без редеплоя.
 Для `create` берётся цена `after`, для `delete` — минус цена `before`, для `update/replace` — разница.
 Usage-based сервисы (Lambda, S3, DynamoDB on-demand, API Gateway) не оцениваются.

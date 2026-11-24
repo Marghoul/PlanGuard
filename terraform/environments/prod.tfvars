@@ -1,5 +1,5 @@
 environment = "prod"
-aws_region  = "us-east-1"
+aws_region  = "eu-north-1"
 
 # Keep data, longer retention, stricter blocking.
 force_destroy_buckets         = false

@@ -1,5 +1,5 @@
 environment = "dev"
-aws_region  = "us-east-1"
+aws_region  = "eu-north-1"
 
 # Cheap and disposable.
 force_destroy_buckets         = true
