@@ -22,8 +22,26 @@ def response(status: int, body: dict) -> dict:
     }
 
 
-def error(status: int, message: str) -> dict:
-    return response(status, {"error": message})
+def error(status: int, message: str, **extra) -> dict:
+    return response(status, {"error": message, **extra})
+
+
+def redirect(location: str) -> dict:
+    return {"statusCode": 302, "headers": {"Location": location, "Cache-Control": "no-store"}, "body": ""}
+
+
+def json_body(event: dict) -> dict | None:
+    try:
+        data = json.loads(raw_body(event) or b"{}")
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def self_url(event: dict) -> str:
+    """Base URL of this API as seen by the caller (used for the OAuth redirect URI)."""
+    domain = (event.get("requestContext") or {}).get("domainName", "")
+    return f"https://{domain}" if domain else ""
 
 
 def raw_body(event: dict) -> bytes:

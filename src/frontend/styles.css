@@ -144,6 +144,32 @@ button {
 }
 button:disabled { opacity: .6; cursor: progress; }
 
+.topbar nav { align-items: center; }
+.auth { display: inline-flex; align-items: center; gap: 10px; }
+.user { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-weight: 600; }
+.user img { border-radius: 50%; }
+.btn {
+  display: inline-block; padding: 6px 14px; border-radius: 8px; background: var(--accent); color: #fff;
+  font-weight: 600; font-size: 14px;
+}
+.btn:hover { text-decoration: none; filter: brightness(1.08); }
+button.link { margin: 0; padding: 0; background: none; color: var(--accent); font-weight: 400; }
+button.link.danger { color: var(--critical); margin-top: 8px; }
+.notice { border-left: 4px solid var(--accent); }
+.notice p { margin: .3rem 0; }
+.lock { font-size: 12px; }
+
+.usage { height: 10px; border-radius: 99px; background: var(--border); overflow: hidden; margin-top: 8px; }
+.usage span { display: block; height: 100%; background: var(--ok); }
+.usage span.full { background: var(--critical); }
+.keyform { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+.keyform input {
+  flex: 1 1 260px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--bg); color: var(--text);
+}
+.keyform button { margin-top: 0; }
+.keyform p { flex-basis: 100%; margin: 0; }
+
 @media (max-width: 640px) {
   .topbar { padding: 10px 16px; flex-direction: column; align-items: flex-start; gap: 6px; }
   .card { padding: 14px; }

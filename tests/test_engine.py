@@ -7,7 +7,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src", "backend"))
 
-from planguard import ai, engine, report, security  # noqa: E402
+from planguard import ai, engine, report  # noqa: E402
 from planguard import plan_parser as pp  # noqa: E402
 
 FIXTURES = os.path.join(ROOT, "tests", "fixtures")
@@ -190,21 +190,7 @@ class DemoScenarioTest(unittest.TestCase):
         self.assertEqual(a["verdict"], "block")
 
 
-class SecurityTest(unittest.TestCase):
-    def test_hmac_roundtrip(self):
-        body = b'{"repo":"a/b"}'
-        sig = security.sign("s3cret", "1700000000", body)
-        self.assertEqual(security.verify("s3cret", "1700000000", sig, body, now=1700000100), (True, "ok"))
-
-    def test_hmac_rejects(self):
-        body = b"{}"
-        sig = security.sign("s3cret", "1700000000", body)
-        self.assertFalse(security.verify("other", "1700000000", sig, body, now=1700000000)[0])
-        self.assertFalse(security.verify("s3cret", "1700000000", sig, b"{ }", now=1700000000)[0])
-        self.assertFalse(security.verify("s3cret", "1700000000", sig, body, now=1700009999)[0])
-        self.assertFalse(security.verify("", "1700000000", sig, body, now=1700000000)[0])
-        self.assertFalse(security.verify("s3cret", None, sig, body)[0])
-
+class CommentSafetyTest(unittest.TestCase):
     def test_comment_neutralises_mentions(self):
         a = engine.analyze(load("plan_safe.json"))
         a["ai"] = {"summary": "ping @admin <!-- x -->", "model": "m"}

@@ -22,7 +22,9 @@
 | **Автоматизация** | срабатывает на каждый PR, ничего не копируется вручную |
 | **Детерминированное ядро** | риски находят правила по JSON плана; ИИ только объясняет. Результат стабилен и проверяем (есть unit-тесты) |
 | **История** | какие репозитории, какие риски, как менялся скор |
-| **Встроенность в процесс** | HMAC-подписанный webhook, sticky-комментарий и commit status `PlanGuard`, который блокирует merge |
+| **Встроенность в процесс** | GitHub App: установил и выбрал репозитории; запросы подтверждены OIDC-токеном GitHub, sticky-комментарий и commit status `PlanGuard` блокирует merge |
+| **Вход через GitHub** | дашборд показывает только то, к чему у вас есть доступ на GitHub |
+| **Контроль ИИ-бюджета** | дневной лимит Gemini на установку, кэш повторных объяснений, свой ключ организации |
 
 Infracost показывает стоимость, Checkov/tfsec — security-находки. PlanGuard сводит оба в один вердикт
 «можно ли применять» с объяснением человеческим языком и трендом по времени.
@@ -32,7 +34,7 @@ Infracost показывает стоимость, Checkov/tfsec — security-н
 ```mermaid
 flowchart LR
   dev([Разработчик]) -->|PR с .tf| gh[GitHub Actions<br/>terraform plan + show -json]
-  gh -->|POST /analyze<br/>HMAC-SHA256| apigw[API Gateway<br/>HTTP API]
+  gh -->|POST /analyze<br/>OIDC-токен GitHub| apigw[API Gateway<br/>HTTP API]
   user([Браузер]) -->|HTTPS| cf[CloudFront] --> s3site[(S3: дашборд)]
   user -->|GET /repos /history /analysis| apigw
   apigw --> analyzer[Lambda analyzer<br/>правила · стоимость]
@@ -49,12 +51,12 @@ flowchart LR
 | Слой | Сервис | Роль |
 |---|---|---|
 | Frontend | S3 + CloudFront (OAC) | дашборд, HTTPS, security headers |
-| API | API Gateway HTTP API | `/analyze`, `/analyze/manual`, `/repos`, `/history`, `/analysis/{id}` |
+| API | API Gateway HTTP API | `/analyze`, `/analyze/manual`, `/repos`, `/history`, `/analysis/{id}`, `/auth/*`, `/me`, `/settings`, `/github/webhook` |
 | Логика | Lambda ×2 (Python 3.13, arm64) | правила, стоимость, вызов Gemini, комментарий в PR / чтение истории |
 | AI | Gemini API (free tier) | объяснение и исправление |
 | Данные | DynamoDB ×2 | история анализов (single-table + GSI), таблица цен |
 | Хранилище | S3 | планы (с вырезанными секретами), lifecycle 14–30 дней |
-| Секреты | SSM Parameter Store | ключ Gemini, токен GitHub, HMAC-секрет |
+| Секреты | SSM Parameter Store | ключ Gemini, приватный ключ и client secret GitHub App, webhook/session секреты, ключи организаций (BYOK) |
 | Доступ | IAM | отдельная роль на каждую Lambda, least privilege; OIDC-роль для CI |
 | Мониторинг | CloudWatch + SNS + Budgets | логи, EMF-метрики, алармы, дашборд, бюджет $1 |
 | Сеть | VPC, приватные подсети, SG, gateway endpoints | требование «Networking»; Lambda вне VPC — [почему](docs/architecture.md#почему-lambda-вне-vpc) |
@@ -74,10 +76,10 @@ PlanGuard/
 │   ├── backend/planguard/     # код Lambda (stdlib + boto3, без зависимостей)
 │   └── frontend/              # дашборд (HTML + JS-модуль, без сборки)
 ├── .github/
-│   ├── actions/planguard/     # composite action: подпись HMAC и отправка плана
+│   ├── actions/planguard/     # composite action: OIDC-токен и отправка плана
 │   └── workflows/             # demo, self-check, tests
 ├── demo/                      # демо-инфраструктура для live-демо (только plan)
-├── tests/                     # unit-тесты правил, скоринга, HMAC, редактирования секретов
+├── tests/                     # unit-тесты правил, скоринга, JWT/OIDC, доступа, вебхуков, лимитов Gemini
 └── docs/                      # архитектура, деплой, эксплуатация, демо, правила
 ```
 
@@ -98,10 +100,10 @@ TF_VAR_alert_email=you@example.com terraform apply -var-file=environments/dev.tf
 
 # 3. Секреты
 aws ssm put-parameter --name /planguard/dev/gemini_api_key --type SecureString --overwrite --value "<ключ Gemini>"
-aws ssm put-parameter --name /planguard/dev/github_token  --type SecureString --overwrite --value "<fine-grained PAT>"
+aws ssm put-parameter --name /planguard/dev/github_app_private_key --type SecureString --overwrite --value file://app.pem
 
 # 4. GitHub: variable PLANGUARD_API_URL = terraform output -raw api_url
-#            secret   PLANGUARD_HMAC_SECRET = terraform output -raw hmac_secret
+#    + зарегистрировать GitHub App и установить его на репозитории (docs/setup-guide.md, раздел 5)
 ```
 
 ## Документация

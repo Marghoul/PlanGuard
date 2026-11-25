@@ -3,7 +3,7 @@
 ## Подготовка (до начала)
 
 - [ ] `terraform apply` для dev выполнен, секреты в SSM заполнены, подписка SNS подтверждена.
-- [ ] В репозитории настроены `PLANGUARD_API_URL`, `PLANGUARD_HMAC_SECRET`, branch protection с required check `PlanGuard`.
+- [ ] В репозитории настроены `PLANGUARD_API_URL`, установлен PlanGuard GitHub App, branch protection с required check `PlanGuard`.
 - [ ] Заранее подготовлены две ветки: `demo/open-ssh` (риск) и коммит с исправлением (см. ниже).
 - [ ] Открыты вкладки: PR, дашборд, CloudWatch dashboard, `demo/main.tf`.
 - [ ] План Б: `tests/fixtures/plan_risky.json` и `demo-plan.json` лежат локально для ручной загрузки.

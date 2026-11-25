@@ -107,8 +107,28 @@ def explain(analysis: dict, resources: list[dict], api_key: str, model: str) -> 
     return result
 
 
-def merge(analysis: dict, ai: dict | None) -> dict:
+def cache_key(analysis: dict, resources: list[dict], model: str) -> str:
+    """Same findings + same redacted config + same model => same explanation."""
+    import hashlib
+
+    return hashlib.sha256(f"{model}\n{build_prompt(analysis, resources)}".encode("utf-8")).hexdigest()
+
+
+# Where the explanation came from (shown in the PR comment and on the dashboard).
+SOURCES = {
+    "service": "Gemini (квота сервиса)",
+    "byok": "Gemini (ключ организации)",
+    "cache": "Gemini (из кэша)",
+    "quota": "дневной лимит объяснений Gemini исчерпан — показаны тексты правил",
+    "disabled": "Gemini не настроен — показаны тексты правил",
+    "error": "Gemini не ответил — показаны тексты правил",
+    "none": "",
+}
+
+
+def merge(analysis: dict, ai: dict | None, source: str = "service") -> dict:
     """Attach AI texts to existing findings only; unknown items are ignored."""
+    analysis["ai_source"] = source
     if not ai:
         analysis["ai"] = None
         return analysis

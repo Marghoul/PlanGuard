@@ -1,6 +1,8 @@
 """Markdown PR comment and commit-status texts."""
 from __future__ import annotations
 
+from .ai import SOURCES as AI_SOURCES
+
 MARKER = "<!-- planguard-report -->"
 SEVERITY_ICON = {"critical": "🔴", "high": "🟠", "medium": "🟡", "low": "🔵"}
 VERDICT_TEXT = {
@@ -79,7 +81,10 @@ def render_comment(a: dict, dashboard_url: str = "") -> str:
     if dashboard_url:
         footer.append(f"[Открыть в дашборде]({dashboard_url})")
     footer.append("риски найдены детерминированными правилами")
+    source_label = AI_SOURCES.get(a.get("ai_source") or "", "")
     if a.get("ai"):
-        footer.append(f"объяснения: {a['ai'].get('model')}")
+        footer.append(f"объяснения: {a['ai'].get('model')}" + (f" — {source_label}" if source_label else ""))
+    elif source_label:
+        footer.append(source_label)
     lines.append("<sub>" + " · ".join(footer) + "</sub>")
     return "\n".join(lines)[:MAX_COMMENT]

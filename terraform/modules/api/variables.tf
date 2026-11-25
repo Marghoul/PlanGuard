@@ -23,6 +23,11 @@ variable "history_role_arn" {
   type        = string
 }
 
+variable "account_role_arn" {
+  description = "Execution role for the account function."
+  type        = string
+}
+
 variable "environment_variables" {
   description = "Environment variables for both functions."
   type        = map(string)

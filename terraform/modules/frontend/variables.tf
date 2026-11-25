@@ -23,6 +23,12 @@ variable "environment" {
   type        = string
 }
 
+variable "github_app_slug" {
+  description = "GitHub App slug for the \"Install PlanGuard\" button (empty hides it)."
+  type        = string
+  default     = ""
+}
+
 variable "force_destroy" {
   description = "Allow deleting a non-empty bucket."
   type        = bool

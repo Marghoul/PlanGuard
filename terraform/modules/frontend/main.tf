@@ -61,7 +61,7 @@ resource "aws_cloudfront_response_headers_policy" "security" {
         "default-src 'self'",
         "script-src 'self' https://cdn.jsdelivr.net",
         "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data:",
+        "img-src 'self' data: https://avatars.githubusercontent.com",
         "font-src 'self' data:",
         "connect-src 'self' https://*.execute-api.${data.aws_region.current.region}.amazonaws.com",
         "frame-ancestors 'none'",
@@ -181,9 +181,13 @@ resource "aws_s3_object" "site" {
 
 # Runtime config generated from Terraform outputs (API URL), never cached.
 resource "aws_s3_object" "config" {
-  bucket        = aws_s3_bucket.site.id
-  key           = "config.js"
-  content       = "window.PLANGUARD_CONFIG = ${jsonencode({ apiUrl = var.api_url, environment = var.environment })};\n"
+  bucket = aws_s3_bucket.site.id
+  key    = "config.js"
+  content = "window.PLANGUARD_CONFIG = ${jsonencode({
+    apiUrl        = var.api_url
+    environment   = var.environment
+    githubAppSlug = var.github_app_slug
+  })};\n"
   content_type  = local.content_types.js
   cache_control = "no-cache"
 }
