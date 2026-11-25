@@ -91,10 +91,10 @@ resource "aws_cloudwatch_dashboard" "main" {
           region = var.aws_region
           stat   = "Sum"
           period = 300
-          metrics = flatten([for k, name in var.function_names : [
-            ["AWS/Lambda", "Invocations", "FunctionName", name],
-            ["AWS/Lambda", "Errors", "FunctionName", name],
-          ]])
+          metrics = concat(
+            [for name in values(var.function_names) : ["AWS/Lambda", "Invocations", "FunctionName", name]],
+            [for name in values(var.function_names) : ["AWS/Lambda", "Errors", "FunctionName", name]],
+          )
         }
       },
       {
