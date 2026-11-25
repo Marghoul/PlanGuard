@@ -182,6 +182,9 @@ class VisibilityTest(unittest.TestCase):
     def test_bearer_and_session_key(self):
         sid = auth.new_session_id()
         self.assertEqual(auth.bearer_token({"authorization": f"Bearer {sid}"}), sid)
+        jwt = actions_token()  # real-size OIDC token (well over 200 chars)
+        self.assertGreater(len(jwt), 200)
+        self.assertEqual(auth.bearer_token({"authorization": f"Bearer {jwt}"}), jwt)
         self.assertIsNone(auth.bearer_token({"authorization": "Basic abc"}))
         self.assertIsNone(auth.bearer_token({}))
         self.assertNotEqual(auth.session_key(sid), sid)

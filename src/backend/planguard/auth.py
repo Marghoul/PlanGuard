@@ -22,11 +22,14 @@ def session_key(session_id: str) -> str:
     return hashlib.sha256(session_id.encode("utf-8")).hexdigest()
 
 
+MAX_BEARER_LENGTH = 8192  # GitHub OIDC JWTs are ~1-2 KB; session ids are 43 chars
+
+
 def bearer_token(headers: dict) -> str | None:
     value = (headers or {}).get("authorization") or (headers or {}).get("Authorization") or ""
     if value.lower().startswith("bearer "):
         token = value[7:].strip()
-        return token if 20 <= len(token) <= 200 else None
+        return token if 20 <= len(token) <= MAX_BEARER_LENGTH else None
     return None
 
 

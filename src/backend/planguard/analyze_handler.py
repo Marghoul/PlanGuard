@@ -73,6 +73,7 @@ def _authenticate_action(event: dict, payload: dict) -> tuple[dict | None, dict 
     """Returns (meta, error_response)."""
     token = auth.bearer_token(event.get("headers") or {})
     if not token:
+        log.warning("rejected request: no bearer token")
         return None, apigw.error(401, "missing OIDC token: add `permissions: id-token: write` to the workflow")
     try:
         claims = oidc.verify_actions_token(token, config.env("OIDC_AUDIENCE", "planguard"))
