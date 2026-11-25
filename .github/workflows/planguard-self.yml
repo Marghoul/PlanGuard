@@ -58,6 +58,5 @@ jobs:
         uses: ./.github/actions/planguard
         with:
           api-url: ${{ vars.PLANGUARD_API_URL }}
-          hmac-secret: ${{ secrets.PLANGUARD_HMAC_SECRET }}
           plan-json: terraform/plan.json
           workdir: terraform (dev)

@@ -5,6 +5,8 @@ locals {
     for key, name in var.function_names :
     key => "arn:aws:logs:${var.aws_region}:${var.account_id}:log-group:/aws/lambda/${name}"
   }
+  # Organisations' own Gemini keys: <ssm_prefix>/byok/<installation id>
+  byok_arn = "arn:aws:ssm:${var.aws_region}:${var.account_id}:parameter${var.ssm_prefix}/byok/*"
 }
 
 data "aws_iam_policy_document" "lambda_assume" {
@@ -31,9 +33,10 @@ data "aws_iam_policy_document" "analyzer" {
     resources = ["${local.log_group_arn["analyzer"]}:*"]
   }
 
+  # History records, REPOS summary, Gemini quota counters and cache, session lookup.
   statement {
-    sid       = "WriteHistory"
-    actions   = ["dynamodb:PutItem", "dynamodb:UpdateItem"]
+    sid       = "HistoryQuotaCacheSessions"
+    actions   = ["dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:GetItem"]
     resources = [var.history_table_arn]
   }
 
@@ -50,9 +53,18 @@ data "aws_iam_policy_document" "analyzer" {
   }
 
   statement {
-    sid       = "ReadSecrets"
-    actions   = ["ssm:GetParameters"]
-    resources = var.ssm_parameter_arns
+    sid     = "ReadSecrets"
+    actions = ["ssm:GetParameters"]
+    resources = [
+      var.ssm_parameter_arns["gemini_api_key"],
+      var.ssm_parameter_arns["github_app_private_key"],
+    ]
+  }
+
+  statement {
+    sid       = "ReadOrganisationGeminiKeys"
+    actions   = ["ssm:GetParameter"]
+    resources = [local.byok_arn]
   }
 
   statement {
@@ -88,7 +100,7 @@ data "aws_iam_policy_document" "history" {
   }
 
   statement {
-    sid       = "ReadHistory"
+    sid       = "ReadHistoryAndSessions"
     actions   = ["dynamodb:Query", "dynamodb:GetItem"]
     resources = [var.history_table_arn, "${var.history_table_arn}/index/by_id"]
   }
@@ -98,6 +110,61 @@ resource "aws_iam_role_policy" "history" {
   name   = "history-read-only"
   role   = aws_iam_role.history.id
   policy = data.aws_iam_policy_document.history.json
+}
+
+# ----------------------------------------------------------------- account (sign-in, webhooks, settings)
+
+resource "aws_iam_role" "account" {
+  name               = "${var.name_prefix}-account"
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
+}
+
+data "aws_iam_policy_document" "account" {
+  statement {
+    sid       = "Logs"
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["${local.log_group_arn["account"]}:*"]
+  }
+
+  # Sessions, installations, REPOS visibility, quota read-out.
+  statement {
+    sid       = "SessionsInstallations"
+    actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem"]
+    resources = [var.history_table_arn]
+  }
+
+  statement {
+    sid     = "ReadSecrets"
+    actions = ["ssm:GetParameters"]
+    resources = [
+      var.ssm_parameter_arns["github_client_secret"],
+      var.ssm_parameter_arns["webhook_secret"],
+      var.ssm_parameter_arns["session_secret"],
+    ]
+  }
+
+  statement {
+    sid       = "ManageOrganisationGeminiKeys"
+    actions   = ["ssm:GetParameter", "ssm:PutParameter", "ssm:DeleteParameter"]
+    resources = [local.byok_arn]
+  }
+
+  statement {
+    sid       = "EncryptDecryptViaSsm"
+    actions   = ["kms:Decrypt", "kms:Encrypt", "kms:GenerateDataKey"]
+    resources = ["arn:aws:kms:${var.aws_region}:${var.account_id}:key/*"]
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["ssm.${var.aws_region}.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "account" {
+  name   = "account-least-privilege"
+  role   = aws_iam_role.account.id
+  policy = data.aws_iam_policy_document.account.json
 }
 
 # ----------------------------------------------------------------- GitHub OIDC (optional)

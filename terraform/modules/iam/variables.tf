@@ -34,8 +34,13 @@ variable "plans_bucket_arn" {
 }
 
 variable "ssm_parameter_arns" {
-  description = "SSM parameters the analyzer may read."
-  type        = list(string)
+  description = "SSM parameter ARNs keyed by secret name (gemini_api_key, github_app_private_key, ...)."
+  type        = map(string)
+}
+
+variable "ssm_prefix" {
+  description = "SSM path prefix, e.g. /planguard/dev (organisation keys live under <prefix>/byok/)."
+  type        = string
 }
 
 variable "enable_github_oidc" {

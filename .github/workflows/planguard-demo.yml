@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write # OIDC token that authenticates this repository to PlanGuard
 
 concurrency:
   group: planguard-demo-${{ github.event.pull_request.number || github.ref }}
@@ -40,6 +41,5 @@ jobs:
         uses: ./.github/actions/planguard
         with:
           api-url: ${{ vars.PLANGUARD_API_URL }}
-          hmac-secret: ${{ secrets.PLANGUARD_HMAC_SECRET }}
           plan-json: demo/plan.json
           workdir: demo

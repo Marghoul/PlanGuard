@@ -1,6 +1,11 @@
 environment = "dev"
 aws_region  = "eu-north-1"
 
+# PlanGuard GitHub App (public identifiers, not secrets; secrets live in SSM).
+github_app_id        = "5921758"
+github_app_client_id = "Iv23li0MxRc0OSwRKKBV"
+github_app_slug      = "planguard-marghoul"
+
 # Cheap and disposable.
 force_destroy_buckets         = true
 enable_point_in_time_recovery = false

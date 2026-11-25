@@ -49,6 +49,42 @@ variable "gemini_model" {
   default     = "gemini-flash-latest"
 }
 
+variable "github_app_id" {
+  description = "Numeric App ID of the PlanGuard GitHub App (Settings -> Developer settings -> GitHub Apps). Empty until the App is created."
+  type        = string
+  default     = ""
+}
+
+variable "github_app_client_id" {
+  description = "Client ID of the GitHub App (used for Sign in with GitHub)."
+  type        = string
+  default     = ""
+}
+
+variable "github_app_slug" {
+  description = "URL slug of the GitHub App (github.com/apps/<slug>), used for install links."
+  type        = string
+  default     = ""
+}
+
+variable "oidc_audience" {
+  description = "Audience the GitHub Action requests for its OIDC token."
+  type        = string
+  default     = "planguard"
+}
+
+variable "ai_daily_limit" {
+  description = "Gemini explanations per App installation per day on the service key (organisations with their own key are not limited)."
+  type        = number
+  default     = 30
+}
+
+variable "manual_ai_daily_limit" {
+  description = "Gemini explanations per user per day for manual uploads."
+  type        = number
+  default     = 10
+}
+
 variable "block_threshold" {
   description = "Risk score (0-100) at which PlanGuard fails the commit status and blocks merge."
   type        = number

@@ -58,7 +58,8 @@ terraform apply tfplan
 ```bash
 terraform output dashboard_url
 terraform output -raw api_url
-terraform output -raw hmac_secret
+terraform output github_app_settings
+terraform output -raw webhook_secret
 terraform output github_plan_role_arn
 ```
 
@@ -67,41 +68,73 @@ terraform output github_plan_role_arn
 То же самое с `environments/prod.backend.hcl` и `environments/prod.tfvars` (другой state-файл).
 Переключение между окружениями — всегда `terraform init -reconfigure` с нужным `*.backend.hcl`.
 
-## 5. Секреты
+## 5. GitHub App (авторизация и подключение репозиториев)
 
-**Gemini:** создайте ключ в Google AI Studio.
+PlanGuard работает как GitHub App: пользователь устанавливает его на свой аккаунт или организацию и сам выбирает
+репозитории. Общих токенов и секретов в репозиториях нет.
 
-**GitHub token:** Settings → Developer settings → Fine-grained tokens → доступ к нужным репозиториям, права:
-`Pull requests: Read and write`, `Commit statuses: Read and write`, `Metadata: Read`.
+### 5.1. Регистрация App (один раз)
 
-```bash
-aws ssm put-parameter --name /planguard/dev/gemini_api_key --type SecureString --overwrite --value "<ключ>"
-aws ssm put-parameter --name /planguard/dev/github_token  --type SecureString --overwrite --value "<токен>"
+GitHub → Settings → Developer settings → **GitHub Apps → New GitHub App**. Значения URL берутся из
+`terraform output github_app_settings`:
+
+| Поле | Значение |
+|---|---|
+| GitHub App name | `PlanGuard-<ваш ник>` (имя должно быть уникальным на GitHub) |
+| Homepage URL | `homepage_url` |
+| Callback URL | `callback_url` (…/auth/callback) |
+| Expire user authorization tokens | ✅ |
+| Request user authorization (OAuth) during installation | ❌ |
+| Webhook → Active | ✅ |
+| Webhook URL | `webhook_url` (…/github/webhook) |
+| Webhook secret | `terraform output -raw webhook_secret` |
+| Repository permissions | **Pull requests: Read & write**, **Commit statuses: Read & write**, Metadata: Read-only |
+| Organization permissions | Members: Read-only (чтобы определить администратора организации) |
+| Subscribe to events | Installation и Installation repositories приходят всегда; дополнительные не нужны |
+| Where can this GitHub App be installed? | Any account (или Only on this account для учебного стенда) |
+
+После создания на странице App:
+1. Запишите **App ID**, **Client ID** и **slug** (часть адреса `github.com/apps/<slug>`).
+2. **Generate a new client secret** → скопируйте.
+3. **Generate a private key** → скачается `.pem`.
+
+### 5.2. Параметры и секреты
+
+В `environments/dev.tfvars` (это не секреты):
+
+```hcl
+github_app_id        = "123456"
+github_app_client_id = "Iv23li..."
+github_app_slug      = "planguard-yourname"
 ```
 
-Lambda кэширует секреты 5 минут. Без ключа Gemini PlanGuard работает, но объяснения берутся из текстов правил.
+Секреты — только в SSM, командами в своём терминале:
 
-## 6. Настройка GitHub-репозитория
+```bash
+aws ssm put-parameter --name /planguard/dev/github_app_private_key --type SecureString --overwrite --value file://planguard.private-key.pem
+aws ssm put-parameter --name /planguard/dev/github_client_secret   --type SecureString --overwrite --value "<client secret>"
+aws ssm put-parameter --name /planguard/dev/gemini_api_key         --type SecureString --overwrite --value "<ключ Gemini>"
+```
 
-Settings → Secrets and variables → Actions:
+Затем `terraform apply -var-file=environments/dev.tfvars` ещё раз. Lambda кэширует секреты 5 минут.
 
-| Тип | Имя | Значение |
-|---|---|---|
-| Variable | `PLANGUARD_API_URL` | `terraform output -raw api_url` |
-| Secret | `PLANGUARD_HMAC_SECRET` | `terraform output -raw hmac_secret` |
-| Variable | `PLANGUARD_SELF_CHECK` | `true` (для проверки собственного Terraform) |
-| Secret | `AWS_PLAN_ROLE_ARN` | `terraform output -raw github_plan_role_arn` |
-| Secret | `TF_STATE_BUCKET` | `planguard-tfstate-<ACCOUNT_ID>` |
-| Secret | `ALERT_EMAIL` | тот же e-mail, что в `TF_VAR_alert_email` |
+### 5.3. Установка
 
-**Блокировка merge:** Settings → Branches → Add rule для `main` → «Require status checks to pass» → выбрать `PlanGuard`
-(появится после первого анализа) → «Require a pull request before merging».
+Откройте `https://github.com/apps/<slug>/installations/new`, выберите аккаунт и репозитории. GitHub пришлёт webhook,
+и репозитории появятся на дашборде (публичные — всем, приватные — тем, у кого есть доступ).
 
-### Подключение к другому репозиторию
+## 6. Подключение репозитория
+
+В репозитории нужен только workflow и одна переменная — **секретов нет**:
+
+Settings → Secrets and variables → Actions → Variables → `PLANGUARD_API_URL` = `terraform output -raw api_url`.
 
 ```yaml
-# .github/workflows/planguard.yml в любом репозитории с Terraform
+# .github/workflows/planguard.yml
 on: pull_request
+permissions:
+  contents: read
+  id-token: write        # OIDC-токен, которым репозиторий подтверждает себя перед PlanGuard
 jobs:
   planguard:
     runs-on: ubuntu-latest
@@ -113,18 +146,34 @@ jobs:
       - uses: Marghoul/PlanGuard/.github/actions/planguard@main
         with:
           api-url: ${{ vars.PLANGUARD_API_URL }}
-          hmac-secret: ${{ secrets.PLANGUARD_HMAC_SECRET }}
           plan-json: plan.json
 ```
 
-Токен GitHub в SSM должен иметь доступ и к этому репозиторию.
+Как это защищено: GitHub подписывает OIDC-токен, в котором указан репозиторий. Lambda проверяет подпись по JWKS
+GitHub, издателя, аудиторию `planguard` и срок действия, берёт имя репозитория **из токена** и проверяет, что в нём
+установлен App. Подделать чужой репозиторий нельзя, а без установки App анализ отклоняется (HTTP 403).
+
+**Блокировка merge:** Settings → Branches → Add rule для `main` → «Require status checks to pass» → `PlanGuard`.
+
+**Self-check собственного Terraform** (необязательно): variable `PLANGUARD_SELF_CHECK = true`, secrets
+`AWS_PLAN_ROLE_ARN` (`terraform output -raw github_plan_role_arn`), `TF_STATE_BUCKET`, `ALERT_EMAIL`.
+
+### Чьи токены Gemini тратятся
+
+- По умолчанию — ключ сервиса (`/planguard/<env>/gemini_api_key`) с лимитом `ai_daily_limit` вызовов в день на
+  установку App и `manual_ai_daily_limit` на пользователя для ручных загрузок.
+- Повторный анализ того же плана берёт объяснение из кэша (DynamoDB, 7 дней) и квоту не тратит.
+- Владелец аккаунта или администратор организации может на дашборде (Настройки) указать **свой ключ Gemini**:
+  он проверяется запросом к Google, хранится в SSM SecureString (`<prefix>/byok/<installation id>`) и никогда не
+  возвращается в браузер. Тогда тратится квота организации, лимит сервиса не применяется.
+- Если квота исчерпана, вердикт не меняется — в комментарии показываются тексты правил и пометка об этом.
 
 ## 7. Проверка
 
-1. Откройте `dashboard_url` — пустая страница «Пока нет анализов».
-2. «Загрузить план» → вставьте `tests/fixtures/plan_risky.json` → должен получиться скор 100/100 и вердикт «merge заблокирован».
+1. Откройте `dashboard_url`, нажмите «Войти через GitHub».
+2. «Загрузить план» → вставьте `tests/fixtures/plan_risky.json` → скор 100/100 и вердикт «merge заблокирован».
 3. Создайте PR, меняющий `demo/main.tf` (см. [demo-script.md](demo-script.md)).
-
+4. «Настройки» → видно использование Gemini за сегодня и источник ключа.
 ## 8. Локальная разработка дашборда
 
 ```bash

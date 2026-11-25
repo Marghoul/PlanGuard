@@ -63,9 +63,14 @@ fields @timestamp, @message
 
 | Симптом | Причина / решение |
 |---|---|
-| Action: `HTTP 401 signature mismatch` | `PLANGUARD_HMAC_SECRET` не совпадает с `terraform output -raw hmac_secret`, или секрет пересоздан |
+| Action: `HTTP 401 invalid OIDC token` | в workflow нет `permissions: id-token: write` или audience не `planguard` |
+| Action: `HTTP 403 PlanGuard App не установлен` | установите App на репозиторий: `https://github.com/apps/<slug>/installations/new` |
+| Action: `HTTP 503 GitHub App is not configured` | не заданы `github_app_id` в tfvars или `github_app_private_key` в SSM |
+| «Войти через GitHub» → `login-error?reason=state` | ссылка входа старше 10 минут — войдите заново |
+| Вход работает, но приватных репозиториев не видно | App не установлен на них, или вы вошли до установки — выйдите и войдите снова |
+| В комментарии «дневной лимит Gemini исчерпан» | увеличьте `ai_daily_limit` или укажите свой ключ в «Настройках» |
 | Action: `timestamp is outside the allowed 5 minute window` | часы раннера / повторная отправка старого запроса — перезапустите job |
-| Action: `api-url or hmac-secret is empty` | PR из форка (секреты недоступны) или не заданы variable/secret |
+| Action: `No OIDC token available` | PR из форка (GitHub не выдаёт им OIDC-токены) или нет `id-token: write` |
 | `HTTP 413` | план больше 5 МБ — разбейте конфигурацию или используйте `-target` |
 | `HTTP 400 ожидается JSON из terraform show -json` | отправлен текстовый вывод plan; нужен `terraform show -json tfplan` и `terraform_wrapper: false` |
 | Нет комментария в PR, в ответе `github.comment: error: HTTP 403/404` | токен не имеет доступа к репозиторию или прав `Pull requests: write` |

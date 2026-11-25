@@ -31,6 +31,13 @@ locals {
       memory_size = 128
       description = "PlanGuard: read-only history API for the dashboard"
     }
+    account = {
+      handler     = "planguard.account_handler.handler"
+      role        = var.account_role_arn
+      timeout     = 25
+      memory_size = 256
+      description = "PlanGuard: Sign in with GitHub, App webhooks, Gemini key settings"
+    }
   }
 }
 
@@ -69,8 +76,8 @@ resource "aws_apigatewayv2_api" "this" {
 
   cors_configuration {
     allow_origins = var.cors_origins
-    allow_methods = ["GET", "POST", "OPTIONS"]
-    allow_headers = ["content-type", "x-planguard-signature", "x-planguard-timestamp"]
+    allow_methods = ["GET", "POST", "PUT", "DELETE", "OPTIONS"]
+    allow_headers = ["content-type", "authorization"]
     max_age       = 3600
   }
 }
@@ -120,6 +127,15 @@ locals {
     "GET /repos"           = "history"
     "GET /history"         = "history"
     "GET /analysis/{id}"   = "history"
+
+    "GET /auth/login"             = "account"
+    "GET /auth/callback"          = "account"
+    "POST /auth/logout"           = "account"
+    "GET /me"                     = "account"
+    "GET /settings"               = "account"
+    "PUT /settings/gemini-key"    = "account"
+    "DELETE /settings/gemini-key" = "account"
+    "POST /github/webhook"        = "account"
   }
 }
 

@@ -9,8 +9,18 @@ output "api_url" {
 }
 
 output "analyze_endpoint" {
-  description = "Endpoint the GitHub Action posts signed plans to."
+  description = "Endpoint the GitHub Action posts plans to (authenticated with a GitHub OIDC token)."
   value       = "${module.api.api_url}/analyze"
+}
+
+output "github_app_settings" {
+  description = "Values to enter when registering the PlanGuard GitHub App."
+  value = {
+    homepage_url = "https://${module.frontend.domain_name}"
+    callback_url = "${module.api.api_url}/auth/callback"
+    webhook_url  = "${module.api.api_url}/github/webhook"
+    install_url  = var.github_app_slug == "" ? "(set github_app_slug)" : "https://github.com/apps/${var.github_app_slug}/installations/new"
+  }
 }
 
 output "ssm_parameters" {
@@ -18,9 +28,9 @@ output "ssm_parameters" {
   value       = module.secrets.parameter_names
 }
 
-output "hmac_secret" {
-  description = "Shared HMAC secret for the GitHub Action (repository secret PLANGUARD_HMAC_SECRET)."
-  value       = module.secrets.hmac_secret
+output "webhook_secret" {
+  description = "Webhook secret for the GitHub App settings: terraform output -raw webhook_secret"
+  value       = module.secrets.webhook_secret
   sensitive   = true
 }
 

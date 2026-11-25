@@ -9,6 +9,14 @@ const app = document.getElementById("app");
 const LEVEL_LABEL = { low: "низкий", medium: "средний", high: "высокий", critical: "критический" };
 const VERDICT_LABEL = { pass: "можно применять", warn: "с осторожностью", block: "merge заблокирован" };
 const ACTION_LABEL = { create: "создать", update: "изменить", replace: "пересоздать", delete: "удалить" };
+const AI_SOURCE_LABEL = {
+  service: "квота сервиса",
+  byok: "ключ вашей организации",
+  cache: "из кэша — Gemini повторно не вызывался",
+  quota: "дневной лимит Gemini исчерпан — показаны тексты правил",
+  disabled: "Gemini не настроен — показаны тексты правил",
+  error: "Gemini не ответил — показаны тексты правил",
+};
 
 // ------------------------------------------------------------------ helpers
 
@@ -34,12 +42,65 @@ function svg(tag, attrs = {}, ...children) {
   return el;
 }
 
+// ------------------------------------------------------------------ session ("Sign in with GitHub")
+
+const TOKEN_KEY = "planguard.session";
+let me = null; // { login, name, avatar_url, installations, repos, install_url }
+
+function getToken() {
+  try { return localStorage.getItem(TOKEN_KEY); } catch { return null; }
+}
+
+function setToken(token) {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch { /* storage blocked: session lasts until reload */ }
+}
+
 async function api(path, options = {}) {
   if (!API) throw new Error("API не настроен: config.js без apiUrl (локальный режим).");
-  const res = await fetch(API + path, { ...options, headers: { "Content-Type": "application/json", ...(options.headers || {}) } });
+  const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(API + path, { ...options, headers });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  if (res.status === 401 && token && path === "/me") setToken(null); // expired session
+  if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { status: res.status });
   return data;
+}
+
+async function loadMe() {
+  me = null;
+  if (getToken()) {
+    try { me = await api("/me"); } catch { me = null; }
+  }
+  renderAuth();
+}
+
+function installUrl() {
+  return (me && me.install_url) || (CONFIG.githubAppSlug ? `https://github.com/apps/${CONFIG.githubAppSlug}/installations/new` : "");
+}
+
+function renderAuth() {
+  const box = document.getElementById("auth");
+  if (!box) return;
+  if (me) {
+    box.replaceChildren(
+      h("a", { href: "#/settings", class: "user", title: "Настройки" },
+        me.avatar_url ? h("img", { src: me.avatar_url, alt: "", width: 24, height: 24 }) : null, me.login),
+      h("button", { class: "link", type: "button", onclick: logout }, "Выйти"));
+  } else {
+    box.replaceChildren(h("a", { class: "btn", href: `${API}/auth/login` }, "Войти через GitHub"));
+  }
+}
+
+async function logout() {
+  try { await api("/auth/logout", { method: "POST" }); } catch { /* already gone */ }
+  setToken(null);
+  me = null;
+  renderAuth();
+  location.hash = "#/";
 }
 
 const money = (v) => `${Number(v) >= 0 ? "+" : "−"}$${Math.abs(Number(v || 0)).toFixed(2)}/мес`;
@@ -63,6 +124,25 @@ function showError(err) {
 
 // ------------------------------------------------------------------ views
 
+function connectCard() {
+  const url = installUrl();
+  if (me) {
+    return h("div", { class: "card notice" },
+      h("p", {}, `Вы вошли как ${me.login}: видны публичные репозитории, ваши приватные (${(me.repos || []).length} доступно через PlanGuard App) и ваши ручные загрузки.`),
+      url ? h("p", {}, h("a", { class: "btn", href: url, target: "_blank", rel: "noopener" }, "Подключить репозитории"),
+        " — выберите репозитории на GitHub, PlanGuard начнёт проверять их PR.") : null);
+  }
+  return h("div", { class: "card notice" },
+    h("p", {}, "Показаны только публичные репозитории. ", h("a", { href: `${API}/auth/login` }, "Войдите через GitHub"),
+      ", чтобы видеть приватные репозитории, к которым у вас есть доступ, и загружать планы вручную."),
+    url ? h("p", {}, h("a", { class: "btn", href: url, target: "_blank", rel: "noopener" }, "Установить PlanGuard App")) : null);
+}
+
+function repoState(r) {
+  if (r.installed === false) return h("span", { class: "muted small" }, "App отключён");
+  return null;
+}
+
 async function viewHome() {
   loading();
   const { repos } = await api("/repos");
@@ -70,18 +150,19 @@ async function viewHome() {
     h("h1", {}, "Риски Terraform-изменений"),
     h("p", { class: "muted" }, "Каждый pull request с Terraform проверяется правилами безопасности, надёжности и стоимости. Здесь история по репозиториям."));
   if (!repos.length) {
-    app.replaceChildren(intro, h("div", { class: "card" }, "Пока нет анализов. Откройте PR с изменением Terraform или ",
+    app.replaceChildren(intro, connectCard(), h("div", { class: "card" }, "Пока нет видимых вам анализов. Откройте PR с изменением Terraform или ",
       h("a", { href: "#/upload" }, "загрузите план вручную"), "."));
     return;
   }
   const rows = repos.map((r) => h("tr", {},
-    h("td", {}, h("a", { href: `#/repo/${r.repo}` }, r.repo)),
-    h("td", {}, badge(r.last_level, r.last_score)),
-    h("td", {}, verdictPill(r.last_verdict)),
-    h("td", { class: "num" }, money(r.last_cost_delta)),
-    h("td", { class: "num" }, r.analyses),
-    h("td", {}, h("a", { href: `#/analysis/${r.last_analysis_id}` }, fmtDate(r.updated_at)))));
-  app.replaceChildren(intro, h("div", { class: "card table-wrap" }, h("table", {},
+    h("td", {}, r.private !== false ? h("span", { title: "приватный", class: "lock" }, "🔒 ") : null,
+      h("a", { href: `#/repo/${r.repo}` }, r.repo), " ", repoState(r)),
+    h("td", {}, r.last_analysis_id ? badge(r.last_level, r.last_score) : h("span", { class: "muted" }, "нет анализов")),
+    h("td", {}, r.last_verdict ? verdictPill(r.last_verdict) : "—"),
+    h("td", { class: "num" }, r.last_analysis_id ? money(r.last_cost_delta) : "—"),
+    h("td", { class: "num" }, r.analyses || 0),
+    h("td", {}, r.last_analysis_id ? h("a", { href: `#/analysis/${r.last_analysis_id}` }, fmtDate(r.updated_at)) : "—")));
+  app.replaceChildren(intro, connectCard(), h("div", { class: "card table-wrap" }, h("table", {},
     h("thead", {}, h("tr", {}, ["Репозиторий", "Последний риск", "Вердикт", "Стоимость", "Анализов", "Обновлено"].map((t) => h("th", {}, t)))),
     h("tbody", {}, rows))));
 }
@@ -171,9 +252,11 @@ function renderAnalysis(result, meta = {}) {
       h("p", {}, h("strong", {}, money(result.cost.monthly_delta)), ` · +${c.create || 0} создать · ~${c.update || 0} изменить · ±${c.replace || 0} пересоздать · −${c.delete || 0} удалить`),
       meta.run_url ? h("p", {}, h("a", { href: meta.run_url, target: "_blank", rel: "noopener" }, "GitHub Actions run ↗")) : null));
 
+  const sourceLabel = AI_SOURCE_LABEL[result.ai_source] || "";
   const ai = result.ai && result.ai.summary
-    ? h("div", { class: "card ai" }, h("h2", {}, "Вывод ИИ"), h("p", {}, result.ai.summary), h("p", { class: "muted small" }, `модель: ${result.ai.model}`))
-    : null;
+    ? h("div", { class: "card ai" }, h("h2", {}, "Вывод ИИ"), h("p", {}, result.ai.summary),
+      h("p", { class: "muted small" }, `модель: ${result.ai.model}${sourceLabel ? " · " + sourceLabel : ""}`))
+    : (sourceLabel && result.findings.length ? h("div", { class: "card notice" }, h("p", { class: "muted" }, sourceLabel)) : null);
 
   const findings = h("div", { class: "card" }, h("h2", {}, `Находки (${result.findings.length})`),
     result.findings.length ? result.findings.map(findingCard) : h("p", {}, "Рисков не найдено 🎉"));
@@ -204,6 +287,12 @@ async function viewAnalysis(id) {
 }
 
 function viewUpload() {
+  if (!me) {
+    app.replaceChildren(h("div", { class: "card" }, h("h1", {}, "Ручная загрузка плана"),
+      h("p", {}, "Загружать планы вручную могут только вошедшие пользователи: результат сохраняется в вашей личной истории."),
+      h("a", { class: "btn", href: `${API}/auth/login` }, "Войти через GitHub")));
+    return;
+  }
   const textarea = h("textarea", { rows: 12, placeholder: '{"format_version": "1.2", "resource_changes": [ ... ]}', spellcheck: "false" });
   const label = h("input", { type: "text", value: "demo", maxlength: 60 });
   const status = h("p", { class: "muted" });
@@ -221,14 +310,14 @@ function viewUpload() {
     try {
       const data = await api("/analyze/manual", { method: "POST", body: JSON.stringify({ label: label.value, plan }) });
       history.replaceState(null, "", `#/analysis/${data.analysis_id}`);
-      renderAnalysis(data.result, { repo: `manual/${label.value}`, created_at: new Date().toISOString() });
+      renderAnalysis(data.result, { repo: data.repo, created_at: new Date().toISOString() });
     } catch (err) {
       status.textContent = "Ошибка: " + err.message;
       submit.disabled = false;
     }
   } },
     h("h1", {}, "Ручная загрузка плана"),
-    h("p", { class: "muted" }, "Запасной вход на случай, если GitHub недоступен. Результат попадёт в историю как manual/<метка>, комментарий в PR не создаётся."),
+    h("p", { class: "muted" }, `Запасной вход на случай, если GitHub недоступен. Результат попадёт в вашу личную историю manual/${me.login}, комментарий в PR не создаётся.`),
     h("pre", {}, h("code", {}, "terraform plan -out tfplan\nterraform show -json tfplan > plan.json")),
     h("label", {}, "Метка ", label),
     h("label", {}, "Файл plan.json ", file),
@@ -236,15 +325,92 @@ function viewUpload() {
   app.replaceChildren(form);
 }
 
+function usageBar(used, limit) {
+  if (!limit) return h("p", { class: "muted small" }, `Сегодня объяснений: ${used} (без лимита — свой ключ)`);
+  const pct = Math.min(100, Math.round((used / limit) * 100));
+  return h("div", {},
+    h("div", { class: "usage", role: "progressbar", "aria-valuenow": used, "aria-valuemax": limit },
+      h("span", { style: `width:${pct}%`, class: pct >= 100 ? "full" : "" })),
+    h("p", { class: "muted small" }, `Сегодня объяснений Gemini: ${used} из ${limit}. После лимита показываются тексты правил, вердикт не меняется.`));
+}
+
+function keyForm(inst, onChange) {
+  const input = h("input", { type: "password", placeholder: "Ключ Gemini API", autocomplete: "off", spellcheck: "false" });
+  const status = h("p", { class: "muted small" });
+  const save = h("button", { type: "submit" }, inst.gemini_key === "own" ? "Заменить ключ" : "Сохранить ключ");
+  const form = h("form", { class: "keyform", onsubmit: async (e) => {
+    e.preventDefault();
+    save.disabled = true;
+    status.textContent = "Проверяю ключ в Google…";
+    try {
+      await api("/settings/gemini-key", { method: "PUT", body: JSON.stringify({ installation_id: inst.id, key: input.value.trim() }) });
+      input.value = "";
+      onChange();
+    } catch (err) {
+      status.textContent = "Ошибка: " + err.message;
+      save.disabled = false;
+    }
+  } }, input, save, status);
+  const remove = inst.gemini_key === "own" ? h("button", { type: "button", class: "link danger", onclick: async () => {
+    try {
+      await api(`/settings/gemini-key?installation_id=${inst.id}`, { method: "DELETE" });
+      onChange();
+    } catch (err) { status.textContent = "Ошибка: " + err.message; }
+  } }, "Удалить свой ключ и вернуться к квоте сервиса") : null;
+  return h("div", {}, form, remove);
+}
+
+async function viewSettings() {
+  if (!me) {
+    app.replaceChildren(h("div", { class: "card" }, h("h1", {}, "Настройки"),
+      h("a", { class: "btn", href: `${API}/auth/login` }, "Войти через GitHub")));
+    return;
+  }
+  loading();
+  const data = await api("/settings");
+  const cards = data.installations.map((inst) => h("div", { class: "card" },
+    h("h2", {}, `${inst.account} `, h("span", { class: "muted small" }, inst.type === "Organization" ? "организация" : "личный аккаунт")),
+    h("p", { class: "muted" }, `Репозиториев в установке: ${inst.repos ?? "—"} · Ключ Gemini: `,
+      h("strong", {}, inst.gemini_key === "own" ? "свой (тратится квота организации)" : "сервиса PlanGuard")),
+    usageBar(inst.used_today, inst.daily_limit),
+    inst.can_manage
+      ? keyForm(inst, viewSettings)
+      : h("p", { class: "muted small" }, "Ключ может менять владелец аккаунта или администратор организации.")));
+  app.replaceChildren(
+    h("h1", {}, "Настройки"),
+    h("div", { class: "card notice" },
+      h("p", {}, "Чьи токены тратятся: по умолчанию — общая квота сервиса с дневным лимитом на установку и кэшем повторных объяснений. ",
+        "Организация может указать свой ключ Gemini: тогда тратится её квота, а лимит снимается. Ключ хранится зашифрованным в AWS SSM и никогда не показывается."),
+      installUrl() ? h("p", {}, h("a", { href: installUrl(), target: "_blank", rel: "noopener" }, "Изменить список подключённых репозиториев на GitHub ↗")) : null),
+    cards.length ? cards : h("div", { class: "card" }, "PlanGuard App пока не установлен ни в одном доступном вам аккаунте."),
+    h("div", { class: "card" }, h("h2", {}, "Ручные загрузки"), usageBar(data.manual.used_today, data.manual.daily_limit)));
+}
+
+function viewLoginError(params) {
+  const reasons = { state: "истекла или подделана ссылка входа", denied: "доступ не разрешён на GitHub", github: "GitHub не ответил" };
+  app.replaceChildren(h("div", { class: "card error" }, h("p", {}, "Не удалось войти: ", reasons[params.get("reason")] || "неизвестная ошибка", "."),
+    h("a", { class: "btn", href: `${API}/auth/login` }, "Попробовать ещё раз")));
+}
+
 // ------------------------------------------------------------------ router
 
 async function router() {
   const hash = location.hash.replace(/^#\/?/, "");
-  const [section, ...rest] = hash.split("/");
+  const [path, query = ""] = hash.split("?");
+  const params = new URLSearchParams(query);
+  const [section, ...rest] = path.split("/");
   try {
-    if (section === "repo" && rest.length >= 2) await viewRepo(decodeURIComponent(rest.join("/")));
+    if (section === "login") {
+      // Token arrives in the fragment (never sent to servers); move it to storage and clean the URL.
+      setToken(params.get("token"));
+      history.replaceState(null, "", "#/");
+      await loadMe();
+      await viewHome();
+    } else if (section === "login-error") viewLoginError(params);
+    else if (section === "repo" && rest.length >= 2) await viewRepo(decodeURIComponent(rest.join("/")));
     else if (section === "analysis" && rest[0]) await viewAnalysis(rest[0]);
     else if (section === "upload") viewUpload();
+    else if (section === "settings") await viewSettings();
     else await viewHome();
   } catch (err) {
     showError(err);
@@ -254,4 +420,4 @@ async function router() {
 
 document.getElementById("env").textContent = CONFIG.environment || "";
 window.addEventListener("hashchange", router);
-router();
+(location.hash.startsWith("#/login?") ? Promise.resolve() : loadMe()).then(router);
