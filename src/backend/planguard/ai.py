@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 import urllib.error
 import urllib.request
 
@@ -92,19 +93,46 @@ def call_gemini(prompt: str, api_key: str, model: str, timeout: float = 15.0) ->
     return json.loads(text)
 
 
-def explain(analysis: dict, resources: list[dict], api_key: str, model: str) -> dict | None:
+# Overloaded / rate-limited answers are worth another try; auth or bad-request errors are not.
+RETRYABLE_HTTP = {429, 500, 502, 503, 504}
+TIME_BUDGET_SECONDS = 20.0  # API Gateway cuts requests at 30 s; leave room for DynamoDB and GitHub
+
+
+def _attempts(model: str, fallback: str) -> list[tuple[str, float]]:
+    """(model, delay before the attempt): same model again after a short pause, then the lighter fallback."""
+    plan = [(model, 0.0), (model, 1.5)]
+    if fallback and fallback != model:
+        plan.append((fallback, 0.5))
+    return plan
+
+
+def explain(analysis: dict, resources: list[dict], api_key: str, model: str,
+            fallback_model: str = "", sleep=time.sleep, clock=time.monotonic, call=None) -> dict | None:
     """Returns {'summary', 'items', 'model'} or None when AI is unavailable or not needed."""
     if not api_key or not analysis["findings"]:
         return None
-    try:
-        result = call_gemini(build_prompt(analysis, resources), api_key, model)
-    except (urllib.error.URLError, TimeoutError, ValueError, KeyError, IndexError) as exc:
-        log.warning("gemini call failed: %s", exc)
-        return None
-    if not isinstance(result, dict):
-        return None
-    result["model"] = model
-    return result
+    call = call or call_gemini
+    prompt = build_prompt(analysis, resources)
+    started = clock()
+    for current, delay in _attempts(model, fallback_model):
+        remaining = TIME_BUDGET_SECONDS - (clock() - started) - delay
+        if remaining < 4:
+            break
+        sleep(delay)
+        try:
+            result = call(prompt, api_key, current, timeout=min(12.0, remaining))
+        except urllib.error.HTTPError as exc:
+            log.warning("gemini %s failed: HTTP %s", current, exc.code)
+            if exc.code not in RETRYABLE_HTTP:
+                return None
+            continue
+        except (urllib.error.URLError, TimeoutError, ValueError, KeyError, IndexError) as exc:
+            log.warning("gemini %s failed: %s", current, exc)
+            continue
+        if isinstance(result, dict):
+            result["model"] = current
+            return result
+    return None
 
 
 def cache_key(analysis: dict, resources: list[dict], model: str) -> str:

@@ -6,6 +6,7 @@ POST /analyze/manual  — dashboard upload. Requires a signed-in user; stored as
 """
 from __future__ import annotations
 
+import functools
 import json
 import logging
 import re
@@ -160,6 +161,7 @@ def handler(event, _context):
         quota_take=lambda: store.quota_take(table, quota_scope, quota_limit),
         cache_get=lambda k: store.ai_cache_get(table, k),
         cache_put=lambda k, v: store.ai_cache_put(table, k, v),
+        explain_fn=functools.partial(ai.explain, fallback_model=config.env("GEMINI_FALLBACK_MODEL")),
     )
     ai.merge(analysis, ai_result, ai_source)
 

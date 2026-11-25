@@ -96,15 +96,16 @@ module "api" {
   cors_origins       = concat(["https://${module.frontend.domain_name}"], var.extra_cors_origins)
 
   environment_variables = {
-    ENVIRONMENT     = var.environment
-    TABLE_NAME      = module.database.history_table_name
-    PRICING_TABLE   = module.database.pricing_table_name
-    PLANS_BUCKET    = module.storage.plans_bucket_name
-    SSM_PREFIX      = local.ssm_prefix
-    DASHBOARD_URL   = "https://${module.frontend.domain_name}"
-    GEMINI_MODEL    = var.gemini_model
-    BLOCK_THRESHOLD = tostring(var.block_threshold)
-    RETENTION_DAYS  = tostring(var.history_retention_days)
+    ENVIRONMENT           = var.environment
+    TABLE_NAME            = module.database.history_table_name
+    PRICING_TABLE         = module.database.pricing_table_name
+    PLANS_BUCKET          = module.storage.plans_bucket_name
+    SSM_PREFIX            = local.ssm_prefix
+    DASHBOARD_URL         = "https://${module.frontend.domain_name}"
+    GEMINI_MODEL          = var.gemini_model
+    GEMINI_FALLBACK_MODEL = var.gemini_fallback_model
+    BLOCK_THRESHOLD       = tostring(var.block_threshold)
+    RETENTION_DAYS        = tostring(var.history_retention_days)
 
     # GitHub App (Sign in with GitHub, installation tokens) and Actions OIDC
     GITHUB_APP_ID    = var.github_app_id

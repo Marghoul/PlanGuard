@@ -85,6 +85,12 @@ variable "manual_ai_daily_limit" {
   default     = 10
 }
 
+variable "gemini_fallback_model" {
+  description = "Lighter Gemini model tried when the main one is overloaded (HTTP 429/5xx). Empty disables the fallback."
+  type        = string
+  default     = "gemini-flash-lite-latest"
+}
+
 variable "block_threshold" {
   description = "Risk score (0-100) at which PlanGuard fails the commit status and blocks merge."
   type        = number

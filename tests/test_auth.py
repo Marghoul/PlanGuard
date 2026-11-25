@@ -268,6 +268,42 @@ class AiBudgetTest(unittest.TestCase):
         clean = engine.analyze({"format_version": "1.2", "resource_changes": []})
         self.assertEqual(self.run_budget(analysis=clean), (None, "none"))
 
+    def _http_error(self, code):
+        import urllib.error
+
+        return urllib.error.HTTPError("https://x", code, "err", {}, None)
+
+    def _explain(self, outcomes, fallback="lite"):
+        from planguard import ai
+
+        calls = []
+
+        def call(prompt, key, model, timeout):
+            calls.append(model)
+            outcome = outcomes.pop(0)
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+        result = ai.explain(self.analysis, self.resources, "k", "main", fallback_model=fallback,
+                            sleep=lambda s: None, clock=lambda: 0.0, call=call)
+        return result, calls
+
+    def test_gemini_retries_then_falls_back(self):
+        result, calls = self._explain([self._http_error(503), self._http_error(503), {"summary": "s", "items": []}])
+        self.assertEqual(calls, ["main", "main", "lite"])
+        self.assertEqual(result["model"], "lite")
+
+    def test_gemini_no_retry_on_auth_error(self):
+        result, calls = self._explain([self._http_error(403)])
+        self.assertIsNone(result)
+        self.assertEqual(calls, ["main"])
+
+    def test_gemini_gives_up(self):
+        result, calls = self._explain([self._http_error(503)] * 3)
+        self.assertIsNone(result)
+        self.assertEqual(len(calls), 3)
+
     def test_comment_shows_source(self):
         self.analysis["ai"] = None
         self.analysis["ai_source"] = "quota"
