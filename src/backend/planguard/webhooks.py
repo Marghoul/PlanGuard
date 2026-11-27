@@ -33,9 +33,19 @@ def changes(event: str, payload: dict) -> dict | None:
     if event == "installation":
         if action == "deleted":
             return {"installation": info, "status": "deleted", "added": {},
-                    "removed": list(_repos(payload.get("repositories")))}
+                    "removed": list(_repos(payload.get("repositories"))), "onboard": []}
         status = "suspended" if action == "suspend" else "active"
-        return {"installation": info, "status": status, "added": _repos(payload.get("repositories")), "removed": []}
-    return {"installation": info, "status": "active",
-            "added": _repos(payload.get("repositories_added")),
-            "removed": list(_repos(payload.get("repositories_removed")))}
+        added = _repos(payload.get("repositories"))
+        # Who gets an onboarding PR: repos of a new installation; after the owner accepts new
+        # permissions (e.g. Workflows: write) every repo of the installation is (re)checked.
+        if action == "created":
+            onboard: list | None = list(added)
+        elif action == "new_permissions_accepted":
+            onboard = None  # None = list the installation's repositories via the API
+        else:
+            onboard = []
+        return {"installation": info, "status": status, "added": added, "removed": [], "onboard": onboard}
+    added = _repos(payload.get("repositories_added"))
+    return {"installation": info, "status": "active", "added": added,
+            "removed": list(_repos(payload.get("repositories_removed"))),
+            "onboard": list(added) if payload.get("action") == "added" else []}

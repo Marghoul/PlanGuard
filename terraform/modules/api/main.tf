@@ -34,7 +34,7 @@ locals {
     account = {
       handler     = "planguard.account_handler.handler"
       role        = var.account_role_arn
-      timeout     = 25
+      timeout     = 120 # API routes are still cut at 30 s by API Gateway; the async onboarding job may take longer
       memory_size = 256
       description = "PlanGuard: Sign in with GitHub, App webhooks, Gemini key settings"
     }
@@ -135,6 +135,7 @@ locals {
     "GET /settings"               = "account"
     "PUT /settings/gemini-key"    = "account"
     "DELETE /settings/gemini-key" = "account"
+    "POST /settings/onboard"      = "account"
     "POST /github/webhook"        = "account"
   }
 }

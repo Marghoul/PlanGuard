@@ -140,7 +140,15 @@ data "aws_iam_policy_document" "account" {
       var.ssm_parameter_arns["github_client_secret"],
       var.ssm_parameter_arns["webhook_secret"],
       var.ssm_parameter_arns["session_secret"],
+      var.ssm_parameter_arns["github_app_private_key"], # onboarding PRs are opened as the App
     ]
+  }
+
+  # Webhook answers fast and hands the onboarding PRs to an async invocation of itself.
+  statement {
+    sid       = "AsyncSelfInvokeForOnboarding"
+    actions   = ["lambda:InvokeFunction"]
+    resources = ["arn:aws:lambda:${var.aws_region}:${var.account_id}:function:${var.function_names["account"]}"]
   }
 
   statement {

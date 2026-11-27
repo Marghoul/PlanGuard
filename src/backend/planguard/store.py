@@ -194,6 +194,14 @@ def apply_installation_change(table_name: str, change: dict) -> None:
                 raise
 
 
+def set_onboarding(table_name: str, repo: str, pr_url: str) -> None:
+    _table(table_name).update_item(
+        Key={"pk": "REPOS", "sk": repo},
+        UpdateExpression="SET onboarding_pr = :u, onboarding_at = :t",
+        ExpressionAttributeValues={":u": pr_url, ":t": utc_now()},
+    )
+
+
 # --------------------------------------------------------------------------- sessions
 
 def put_session(table_name: str, key: str, data: dict, ttl_seconds: int) -> None:

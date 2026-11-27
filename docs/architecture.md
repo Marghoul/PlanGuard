@@ -111,6 +111,9 @@ sequenceDiagram
   U->>GH: Install PlanGuard App, выбирает репозитории
   GH->>A: webhook installation (X-Hub-Signature-256)
   A->>DB: INST#id, REPOS: private, installation_id
+  A-)A: асинхронный self-invoke (ответ вебхуку < 1 с)
+  A->>GH: токен установки → ветка planguard/setup,<br/>.github/workflows/planguard.yml, PR «Подключить PlanGuard»
+  GH->>GH: PR сразу запускает проверку PlanGuard
   U->>D: «Войти через GitHub»
   D->>A: GET /auth/login
   A-->>U: 302 на github.com/login/oauth/authorize (state с HMAC)

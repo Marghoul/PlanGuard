@@ -88,7 +88,7 @@ GitHub → Settings → Developer settings → **GitHub Apps → New GitHub App*
 | Webhook → Active | ✅ |
 | Webhook URL | `webhook_url` (…/github/webhook) |
 | Webhook secret | `terraform output -raw webhook_secret` |
-| Repository permissions | **Pull requests: Read & write**, **Commit statuses: Read & write**, Metadata: Read-only |
+| Repository permissions | **Pull requests: Read & write**, **Commit statuses: Read & write**, **Contents: Read & write**, **Workflows: Read & write**, Metadata: Read-only |
 | Organization permissions | Members: Read-only (чтобы определить администратора организации) |
 | Subscribe to events | Installation и Installation repositories приходят всегда; дополнительные не нужны |
 | Where can this GitHub App be installed? | Any account (или Only on this account для учебного стенда) |
@@ -124,6 +124,19 @@ aws ssm put-parameter --name /planguard/dev/gemini_api_key         --type Secure
 и репозитории появятся на дашборде (публичные — всем, приватные — тем, у кого есть доступ).
 
 ## 6. Подключение репозитория
+
+**Автоматически (рекомендуется).** После установки App PlanGuard сам открывает в каждом выбранном репозитории
+с Terraform PR «🛡️ Подключить PlanGuard» с готовым `.github/workflows/planguard.yml` (ветка `planguard/setup`).
+PR сразу проверяется самим PlanGuard — пользователь видит отчёт о своей текущей инфраструктуре и нажимает **Merge**.
+Повторно запросить PR можно на дашборде: Настройки → «Прислать PR с настройкой». Для этого App нужны права
+**Contents** и **Workflows: Read & write**; после их добавления владелец установки подтверждает новые права на GitHub,
+и PlanGuard проверяет все репозитории установки.
+
+Сгенерированный workflow по умолчанию строит план с фейковыми AWS-ключами и локальным state (override-файл
+создаётся только на время CI), поэтому ему не нужны ни секреты, ни доступ к облаку. Для плана по реальному AWS —
+настроить креды перед шагом plan и переменную репозитория `PLANGUARD_MOCK_AWS = false`.
+
+**Вручную** — то же самое руками:
 
 В репозитории нужен только workflow и одна переменная — **секретов нет**:
 

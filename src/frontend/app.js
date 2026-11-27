@@ -140,6 +140,9 @@ function connectCard() {
 
 function repoState(r) {
   if (r.installed === false) return h("span", { class: "muted small" }, "App отключён");
+  if (r.onboarding_pr && !r.last_analysis_id) {
+    return h("a", { class: "small", href: r.onboarding_pr, target: "_blank", rel: "noopener" }, "PR с настройкой ↗");
+  }
   return null;
 }
 
@@ -360,6 +363,24 @@ function keyForm(inst, onChange) {
   return h("div", {}, form, remove);
 }
 
+function onboardButton(inst) {
+  const status = h("p", { class: "muted small" });
+  const button = h("button", { type: "button", onclick: async () => {
+    button.disabled = true;
+    status.textContent = "Отправляю запрос…";
+    try {
+      const data = await api("/settings/onboard", { method: "POST", body: JSON.stringify({ installation_id: inst.id }) });
+      status.textContent = data.message;
+    } catch (err) {
+      status.textContent = "Ошибка: " + err.message;
+      button.disabled = false;
+    }
+  } }, "Прислать PR с настройкой");
+  return h("div", { class: "onboard" },
+    h("p", { class: "muted small" }, "PlanGuard откроет PR с готовым workflow в репозиториях с Terraform, где он ещё не подключён. Останется нажать Merge."),
+    button, status);
+}
+
 async function viewSettings() {
   if (!me) {
     app.replaceChildren(h("div", { class: "card" }, h("h1", {}, "Настройки"),
@@ -374,7 +395,7 @@ async function viewSettings() {
       h("strong", {}, inst.gemini_key === "own" ? "свой (тратится квота организации)" : "сервиса PlanGuard")),
     usageBar(inst.used_today, inst.daily_limit),
     inst.can_manage
-      ? keyForm(inst, viewSettings)
+      ? [keyForm(inst, viewSettings), onboardButton(inst)]
       : h("p", { class: "muted small" }, "Ключ может менять владелец аккаунта или администратор организации.")));
   app.replaceChildren(
     h("h1", {}, "Настройки"),

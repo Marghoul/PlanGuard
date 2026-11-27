@@ -7,7 +7,9 @@ GET    /me                      -> current user, installations, repositories
 GET    /settings                -> Gemini usage and key source per installation
 PUT    /settings/gemini-key     -> {installation_id, key}: store the organisation's own Gemini key
 DELETE /settings/gemini-key     -> ?installation_id=: remove it, fall back to the service quota
+POST   /settings/onboard        -> {installation_id}: open onboarding PRs where PlanGuard is not set up yet
 POST   /github/webhook          -> installation / installation_repositories events
+(async self-invocation)         -> {"planguard_job": "onboard", ...}: open the onboarding PRs
 """
 from __future__ import annotations
 
@@ -17,7 +19,7 @@ import re
 import urllib.error
 import urllib.request
 
-from . import apigw, auth, config, github, sessions, store, webhooks
+from . import apigw, auth, config, github, onboarding, sessions, store, webhooks
 
 log = logging.getLogger()
 log.setLevel(logging.INFO)
@@ -153,7 +155,7 @@ def delete_key(event, session):
 
 # --------------------------------------------------------------------------- webhook
 
-def webhook(event):
+def webhook(event, context=None):
     body = apigw.raw_body(event)
     secret = config.secrets("webhook_secret")["webhook_secret"]
     if not webhooks.verify_signature(secret, body, apigw.header(event, "x-hub-signature-256")):
@@ -170,12 +172,66 @@ def webhook(event):
         store.apply_installation_change(config.env("TABLE_NAME"), change)
         log.info("webhook %s/%s installation=%s added=%d removed=%d", name, payload.get("action"),
                  change["installation"]["id"], len(change["added"]), len(change["removed"]))
+        if change["status"] == "active" and change["onboard"] != []:
+            _enqueue_onboarding(context, change["installation"]["id"], change["onboard"], apigw.self_url(event))
     return apigw.response(200, {"ok": True})
+
+
+# --------------------------------------------------------------------------- onboarding PRs
+
+def _enqueue_onboarding(context, installation_id: int, repos: list | None, api_url: str) -> None:
+    """GitHub waits at most 10 s for a webhook answer, so the PRs are opened in an async self-invocation."""
+    if config.env("ONBOARDING_ENABLED", "true") != "true" or context is None:
+        return
+    import boto3
+
+    boto3.client("lambda").invoke(
+        FunctionName=context.invoked_function_arn,
+        InvocationType="Event",
+        Payload=json.dumps({"planguard_job": "onboard", "installation_id": int(installation_id),
+                            "repos": repos, "api_url": api_url}).encode("utf-8"),
+    )
+    log.info("onboarding queued for installation %s (%s)", installation_id,
+             "all repositories" if repos is None else f"{len(repos)} repositories")
+
+
+def run_onboarding_job(job: dict) -> dict:
+    from .github import GitHubApp
+
+    app_id = config.env("GITHUB_APP_ID")
+    key = config.secrets("github_app_private_key")["github_app_private_key"]
+    if not app_id or not key:
+        log.warning("onboarding skipped: GitHub App is not configured")
+        return {"ok": False}
+    client = GitHubApp(app_id, key).client_for_installation(job["installation_id"])
+    repos = job.get("repos")
+    if repos is None:
+        repos = client.installation_repos()
+    results = onboarding.run_job(client, repos, job["api_url"], _dashboard())
+    for r in results:
+        if r["status"] == "opened":
+            store.set_onboarding(config.env("TABLE_NAME"), r["repo"], r["pr_url"])
+    return {"ok": True, "results": results}
+
+
+def request_onboarding(event, context, session):
+    data = apigw.json_body(event) or {}
+    try:
+        installation_id = int(data.get("installation_id"))
+    except (TypeError, ValueError):
+        return apigw.error(400, "installation_id is required")
+    if not auth.can_manage(installation_id, session):
+        return apigw.error(403, "запросить настройку может владелец аккаунта или администратор организации")
+    _enqueue_onboarding(context, installation_id, None, apigw.self_url(event))
+    return apigw.response(202, {"ok": True, "message": "PlanGuard откроет PR с настройкой в репозиториях, "
+                                                       "где он ещё не подключён (обычно в течение минуты)."})
 
 
 # --------------------------------------------------------------------------- router
 
-def handler(event, _context):
+def handler(event, context):
+    if event.get("planguard_job") == "onboard":
+        return run_onboarding_job(event)
     route = apigw.route(event)
     if route == "GET /auth/login":
         return login(event)
@@ -184,7 +240,7 @@ def handler(event, _context):
     if route == "POST /auth/logout":
         return logout(event)
     if route == "POST /github/webhook":
-        return webhook(event)
+        return webhook(event, context)
 
     session = sessions.current(event)
     if not session:
@@ -197,4 +253,6 @@ def handler(event, _context):
         return put_key(event, session)
     if route == "DELETE /settings/gemini-key":
         return delete_key(event, session)
+    if route == "POST /settings/onboard":
+        return request_onboarding(event, context, session)
     return apigw.error(404, f"unknown route {route}")

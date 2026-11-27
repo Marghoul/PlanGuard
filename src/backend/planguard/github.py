@@ -52,8 +52,15 @@ class GitHubClient:
         self.token = token
         self.timeout = timeout
 
-    def _request(self, method: str, path: str, body: dict | None = None):
+    def request(self, method: str, path: str, body: dict | None = None):
         return _request(method, path, self.token, body, timeout=self.timeout)
+
+    _request = request
+
+    def installation_repos(self, limit: int = 100) -> list[str]:
+        """Repositories this installation token can access (GET /installation/repositories)."""
+        data = self.request("GET", f"/installation/repositories?per_page={min(limit, 100)}") or {}
+        return [r["full_name"] for r in data.get("repositories") or []]
 
     def set_status(self, repo: str, sha: str, state: str, description: str, target_url: str = "") -> None:
         body = {"state": state, "context": STATUS_CONTEXT, "description": description[:140]}
@@ -114,6 +121,9 @@ class GitHubApp:
         # Tokens live one hour; keep a safety margin instead of parsing expires_at.
         self._tokens[installation_id] = (data["token"], time.time() + 3300)
         return data["token"]
+
+    def client_for_installation(self, installation_id: int) -> GitHubClient:
+        return GitHubClient(self.installation_token(int(installation_id)))
 
     def client_for_repo(self, repo: str) -> tuple[GitHubClient, int]:
         installation_id = self.installation_for_repo(repo)
