@@ -98,12 +98,20 @@ RETRYABLE_HTTP = {429, 500, 502, 503, 504}
 TIME_BUDGET_SECONDS = 20.0  # API Gateway cuts requests at 30 s; leave room for DynamoDB and GitHub
 
 
-def _attempts(model: str, fallback: str) -> list[tuple[str, float]]:
-    """(model, delay before the attempt): same model again after a short pause, then the lighter fallback."""
-    plan = [(model, 0.0), (model, 1.5)]
+def _attempts(model: str, fallback: str) -> list[tuple[str, float, float]]:
+    """(model, delay before the attempt, max timeout).
+
+    The main model gets one retry after a short pause (helps with momentary 503s); the
+    lighter fallback model always keeps enough of the time budget to answer.
+    """
+    plan = [(model, 0.0, 8.0), (model, 1.0, 5.0)]
     if fallback and fallback != model:
-        plan.append((fallback, 0.5))
+        plan.append((fallback, 0.0, 10.0))
     return plan
+
+
+def _is_timeout(exc: Exception) -> bool:
+    return isinstance(exc, TimeoutError) or "timed out" in str(exc).lower()
 
 
 def explain(analysis: dict, resources: list[dict], api_key: str, model: str,
@@ -114,13 +122,16 @@ def explain(analysis: dict, resources: list[dict], api_key: str, model: str,
     call = call or call_gemini
     prompt = build_prompt(analysis, resources)
     started = clock()
-    for current, delay in _attempts(model, fallback_model):
+    skip_model = None
+    for current, delay, max_timeout in _attempts(model, fallback_model):
+        if current == skip_model:
+            continue
         remaining = TIME_BUDGET_SECONDS - (clock() - started) - delay
-        if remaining < 4:
+        if remaining < 3:
             break
         sleep(delay)
         try:
-            result = call(prompt, api_key, current, timeout=min(12.0, remaining))
+            result = call(prompt, api_key, current, timeout=min(max_timeout, remaining))
         except urllib.error.HTTPError as exc:
             log.warning("gemini %s failed: HTTP %s", current, exc.code)
             if exc.code not in RETRYABLE_HTTP:
@@ -128,6 +139,8 @@ def explain(analysis: dict, resources: list[dict], api_key: str, model: str,
             continue
         except (urllib.error.URLError, TimeoutError, ValueError, KeyError, IndexError) as exc:
             log.warning("gemini %s failed: %s", current, exc)
+            if _is_timeout(exc):
+                skip_model = current  # a slow model will be slow again: go straight to the fallback
             continue
         if isinstance(result, dict):
             result["model"] = current

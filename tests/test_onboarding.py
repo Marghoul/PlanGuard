@@ -105,6 +105,12 @@ class OnboardFlowTest(unittest.TestCase):
                 self.assertEqual((result["status"], result["reason"]), ("skipped", reason))
                 self.assertFalse([c for c in gh.calls if c[0] in ("POST", "PUT")])
 
+    def test_existing_planguard_workflow_under_other_name(self):
+        gh = FakeGitHub(["terraform/main.tf", ".github/workflows/planguard-demo.yml"])
+        result = onboarding.onboard_repo(gh, "o/r", API, "")
+        self.assertEqual((result["status"], result["reason"]), ("skipped", "workflow already exists"))
+        self.assertFalse(onboarding.has_planguard_workflow([".github/workflows/ci.yml", "planguard.yml"]))
+
     def test_no_terraform(self):
         result = onboarding.onboard_repo(FakeGitHub(["app.py"]), "o/r", API, "")
         self.assertEqual(result["reason"], "no Terraform files")

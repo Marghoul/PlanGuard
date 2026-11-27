@@ -294,6 +294,11 @@ class AiBudgetTest(unittest.TestCase):
         self.assertEqual(calls, ["main", "main", "lite"])
         self.assertEqual(result["model"], "lite")
 
+    def test_gemini_timeout_goes_straight_to_fallback(self):
+        result, calls = self._explain([TimeoutError("The read operation timed out"), {"summary": "s", "items": []}])
+        self.assertEqual(calls, ["main", "lite"])
+        self.assertEqual(result["model"], "lite")
+
     def test_gemini_no_retry_on_auth_error(self):
         result, calls = self._explain([self._http_error(403)])
         self.assertIsNone(result)

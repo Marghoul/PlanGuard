@@ -46,6 +46,15 @@ def detect_terraform_dirs(paths: list[str], limit: int = MAX_DIRS) -> list[str]:
     return sorted(dirs, key=lambda d: (0 if d == "." else d.count("/") + 1, d))[:limit]
 
 
+def has_planguard_workflow(paths: list[str]) -> bool:
+    """Any workflow whose file name mentions PlanGuard counts as "already set up"."""
+    return any(
+        p.startswith(".github/workflows/") and p.endswith((".yml", ".yaml"))
+        and "planguard" in posixpath.basename(p).lower()
+        for p in paths
+    )
+
+
 def render_workflow(dirs: list[str], api_url: str) -> str:
     matrix = json.dumps(dirs)
     return WORKFLOW_TEMPLATE.replace("__DIRS__", matrix).replace("__API__", api_url.rstrip("/"))
@@ -83,6 +92,8 @@ def onboard_repo(client, repo: str, api_url: str, dashboard_url: str) -> dict:
 
     tree = client.request("GET", f"/repos/{repo}/git/trees/{default}?recursive=1")
     paths = [item["path"] for item in tree.get("tree") or [] if item.get("type") == "blob"]
+    if has_planguard_workflow(paths):
+        return {"repo": repo, "status": "skipped", "reason": "workflow already exists"}
     dirs = detect_terraform_dirs(paths)
     if not dirs:
         return {"repo": repo, "status": "skipped", "reason": "no Terraform files"}
