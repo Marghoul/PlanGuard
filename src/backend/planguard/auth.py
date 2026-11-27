@@ -64,17 +64,21 @@ def manual_repo(login: str) -> str:
 
 
 def can_view(repo: str, private: object, session: dict | None) -> bool:
-    """Visibility of a repository's analyses on the dashboard.
+    """Visibility of a repository's analyses on the dashboard: everyone sees only their own.
 
+    * anonymous visitors: nothing;
     * manual uploads: only the user who made them;
-    * public repositories: everyone (like on GitHub itself);
-    * private or unknown visibility: users whose GitHub access includes the repository.
+    * repositories (public or private): only users whose GitHub access, as reported by GitHub
+      at sign-in for the PlanGuard App installations, includes the repository.
+
+    `private` is kept in the signature for callers and future policies; visibility no longer
+    depends on it, so a public repository is not shown to strangers either.
     """
+    if not session:
+        return False
     if repo.startswith("manual/"):
-        return bool(session) and repo == manual_repo(session["login"])
-    if private is False:
-        return True
-    return bool(session) and repo in set(session.get("repos") or [])
+        return repo == manual_repo(session["login"])
+    return repo in set(session.get("repos") or [])
 
 
 def can_manage(installation_id: int, session: dict | None) -> bool:

@@ -4,8 +4,9 @@ GET /repos                 -> repositories the caller may see, with their latest
 GET /history?repo=o/n      -> analyses of one repository, newest first
 GET /analysis/{id}         -> full analysis (findings, AI texts, cost, Mermaid)
 
-Anonymous callers see public repositories only; signed-in users also see private
-repositories they have access to on GitHub and their own manual uploads.
+Everyone sees only their own data: repositories (public or private) that their GitHub
+account can access through PlanGuard App installations, plus their own manual uploads.
+Anonymous callers get an empty list / 401 and are asked to sign in.
 """
 from __future__ import annotations
 
@@ -33,8 +34,13 @@ def handler(event, _context):
     session = sessions.current(event)
 
     if route == "GET /repos":
+        if not session:
+            return apigw.response(200, {"repos": [], "signed_in": False})
         repos = [r for r in store.list_repos(table) if auth.can_view(r["repo"], r.get("private"), session)]
-        return apigw.response(200, {"repos": repos, "signed_in": bool(session)})
+        return apigw.response(200, {"repos": repos, "signed_in": True})
+
+    if not session:
+        return apigw.error(401, "Sign in with GitHub to see analyses", code="sign_in_required")
 
     if route == "GET /history":
         repo = params.get("repo", "")

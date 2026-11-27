@@ -24,10 +24,10 @@ const I18N = {
     "api_missing": "API is not configured: config.js has no apiUrl (local mode).",
     "home.title": "Terraform change risks",
     "home.lead": "Every pull request with Terraform is checked by security, reliability and cost rules. This is the history per repository.",
-    "home.signed_in": (login, n) => `Signed in as ${login}: you see public repositories, your private ones (${n} available through the PlanGuard App) and your manual uploads.`,
+    "home.signed_in": (login, n) => `Signed in as ${login}: you see only your own data — ${n} repositories your GitHub account can access through the PlanGuard App, and your manual uploads.`,
     "home.connect": "Connect repositories", "home.connect_hint": " — pick repositories on GitHub; PlanGuard will check their PRs.",
-    "home.public_only": "Only public repositories are shown. ", "home.sign_in_link": "Sign in with GitHub",
-    "home.sign_in_hint": " to see private repositories you have access to and to upload plans manually.",
+    "home.public_only": "Every user sees only their own repositories and analyses. ", "home.sign_in_link": "Sign in with GitHub",
+    "home.sign_in_hint": " to see yours and to upload plans manually.",
     "home.install": "Install the PlanGuard App",
     "home.empty": "No analyses visible to you yet. Open a PR that changes Terraform or ", "home.empty_upload": "upload a plan manually",
     "repo.private": "private", "repo.app_off": "App disconnected", "repo.setup_pr": "setup PR ↗", "repo.no_analyses": "no analyses",
@@ -67,7 +67,7 @@ const I18N = {
     "login.failed": "Sign-in failed: ", "login.retry": "Try again", "login.unknown": "unknown error",
     "login.state": "the sign-in link expired or was tampered with", "login.denied": "access was not granted on GitHub",
     "login.github": "GitHub did not answer",
-    "err.sign_in_required": "Sign in with GitHub first.", "err.not_admin": "Only the account owner or an organisation admin can do this.",
+    "err.sign_in_required": "Sign in with GitHub to see this page: everyone sees only their own repositories.", "err.not_admin": "Only the account owner or an organisation admin can do this.",
     "err.bad_key_format": "The key has an invalid format.", "err.key_rejected": "Google rejected this key.",
     "err.login_not_configured": "Sign in with GitHub is not configured yet.",
     "ok.onboarding_queued": "PlanGuard will open a setup PR in repositories where it is not set up yet (usually within a minute).",
@@ -88,10 +88,10 @@ const I18N = {
     "api_missing": "API не настроен: config.js без apiUrl (локальный режим).",
     "home.title": "Риски Terraform-изменений",
     "home.lead": "Каждый pull request с Terraform проверяется правилами безопасности, надёжности и стоимости. Здесь история по репозиториям.",
-    "home.signed_in": (login, n) => `Вы вошли как ${login}: видны публичные репозитории, ваши приватные (${n} доступно через PlanGuard App) и ваши ручные загрузки.`,
+    "home.signed_in": (login, n) => `Вы вошли как ${login}: видны только ваши данные — ${n} репозиториев, доступных вашему GitHub-аккаунту через PlanGuard App, и ваши ручные загрузки.`,
     "home.connect": "Подключить репозитории", "home.connect_hint": " — выберите репозитории на GitHub, PlanGuard начнёт проверять их PR.",
-    "home.public_only": "Показаны только публичные репозитории. ", "home.sign_in_link": "Войдите через GitHub",
-    "home.sign_in_hint": ", чтобы видеть приватные репозитории, к которым у вас есть доступ, и загружать планы вручную.",
+    "home.public_only": "Каждый пользователь видит только свои репозитории и анализы. ", "home.sign_in_link": "Войдите через GitHub",
+    "home.sign_in_hint": ", чтобы увидеть свои и загружать планы вручную.",
     "home.install": "Установить PlanGuard App",
     "home.empty": "Пока нет видимых вам анализов. Откройте PR с изменением Terraform или ", "home.empty_upload": "загрузите план вручную",
     "repo.private": "приватный", "repo.app_off": "App отключён", "repo.setup_pr": "PR с настройкой ↗", "repo.no_analyses": "нет анализов",
@@ -131,7 +131,7 @@ const I18N = {
     "login.failed": "Не удалось войти: ", "login.retry": "Попробовать ещё раз", "login.unknown": "неизвестная ошибка",
     "login.state": "истекла или подделана ссылка входа", "login.denied": "доступ не разрешён на GitHub",
     "login.github": "GitHub не ответил",
-    "err.sign_in_required": "Сначала войдите через GitHub.", "err.not_admin": "Это может сделать только владелец аккаунта или администратор организации.",
+    "err.sign_in_required": "Войдите через GitHub, чтобы увидеть эту страницу: каждый видит только свои репозитории.", "err.not_admin": "Это может сделать только владелец аккаунта или администратор организации.",
     "err.bad_key_format": "Ключ имеет неверный формат.", "err.key_rejected": "Google не принял этот ключ.",
     "err.login_not_configured": "Вход через GitHub ещё не настроен.",
     "ok.onboarding_queued": "PlanGuard откроет PR с настройкой в репозиториях, где он ещё не подключён (обычно в течение минуты).",
@@ -284,6 +284,11 @@ function loading() {
 }
 
 function showError(err) {
+  if (err.status === 401 && !me) {
+    app.replaceChildren(h("div", { class: "card notice" }, h("p", {}, err.message),
+      h("a", { class: "btn", href: `/auth/login` }, t("auth.login"))));
+    return;
+  }
   app.replaceChildren(h("div", { class: "card error" }, h("strong", {}, t("error")), err.message || String(err)));
 }
 
@@ -316,6 +321,10 @@ async function viewHome() {
   loading();
   const { repos } = await api("/repos");
   const intro = h("section", { class: "hero" }, h("h1", {}, t("home.title")), h("p", { class: "muted" }, t("home.lead")));
+  if (!me) {
+    app.replaceChildren(intro, connectCard());
+    return;
+  }
   if (!repos.length) {
     app.replaceChildren(intro, connectCard(), h("div", { class: "card" }, t("home.empty"),
       h("a", { href: "#/upload" }, t("home.empty_upload")), "."));

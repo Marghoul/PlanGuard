@@ -156,11 +156,13 @@ class VisibilityTest(unittest.TestCase):
     session = {"login": "alice", "repos": ["acme/infra"]}
 
     def test_rules(self):
-        self.assertTrue(auth.can_view("octo/public", False, None))
-        self.assertFalse(auth.can_view("acme/infra", True, None))
+        # Everyone sees only their own repositories, public ones included.
+        self.assertFalse(auth.can_view("octo/public", False, None))          # anonymous: nothing
+        self.assertFalse(auth.can_view("octo/public", False, self.session))  # public but not hers
+        self.assertTrue(auth.can_view("acme/infra", False, self.session))    # public and hers
         self.assertTrue(auth.can_view("acme/infra", True, self.session))
+        self.assertFalse(auth.can_view("acme/infra", True, None))
         self.assertFalse(auth.can_view("acme/secret", True, self.session))
-        self.assertFalse(auth.can_view("acme/legacy", None, None))          # unknown visibility = private
         self.assertTrue(auth.can_view("manual/alice", True, self.session))
         self.assertFalse(auth.can_view("manual/bob", True, self.session))
         self.assertFalse(auth.can_view("manual/alice", True, None))
