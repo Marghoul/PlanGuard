@@ -171,6 +171,13 @@ GitHub, издателя, аудиторию `planguard` и срок дейст�
 **Self-check собственного Terraform** (необязательно): variable `PLANGUARD_SELF_CHECK = true`, secrets
 `AWS_PLAN_ROLE_ARN` (`terraform output -raw github_plan_role_arn`), `TF_STATE_BUCKET`, `ALERT_EMAIL`.
 
+### Язык
+
+- Дашборд: переключатель **EN / RU** в шапке (запоминается в браузере; по умолчанию — язык браузера).
+- Тексты бота (комментарий в PR, статус-чек, объяснения Gemini, PR онбординга): переменная `report_language`,
+  `en` (по умолчанию) или `ru`. Находки правил хранятся сразу на двух языках, поэтому дашборд показывает их на выбранном
+  языке; текст Gemini — на языке отчёта.
+
 ### Чьи токены Gemini тратятся
 
 - По умолчанию — ключ сервиса (`/planguard/<env>/gemini_api_key`) с лимитом `ai_daily_limit` вызовов в день на

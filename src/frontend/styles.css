@@ -171,6 +171,14 @@ button.link.danger { color: var(--critical); margin-top: 8px; }
 .keyform button { margin-top: 0; }
 .keyform p { flex-basis: 100%; margin: 0; }
 
+.lang { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.lang button {
+  margin: 0; padding: 4px 10px; border-radius: 0; background: transparent; color: var(--muted);
+  font-size: 12px; font-weight: 700; letter-spacing: .04em;
+}
+.lang button.active { background: var(--accent); color: #fff; }
+.lang button:not(.active):hover { color: var(--text); }
+
 .onboard { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
 .onboard button { margin-top: 4px; }
 

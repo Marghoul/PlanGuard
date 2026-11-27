@@ -48,7 +48,7 @@ def login(event):
     client_id = config.env("GITHUB_CLIENT_ID")
     secret = config.secrets("session_secret")["session_secret"]
     if not client_id or not secret:
-        return apigw.error(503, "вход через GitHub ещё не настроен (GitHub App)")
+        return apigw.error(503, "Sign in with GitHub is not configured yet (GitHub App)", code="login_not_configured")
     state = auth.sign_state(secret)
     return apigw.redirect(github.authorize_url(client_id, apigw.self_url(event) + "/auth/callback", state))
 
@@ -129,12 +129,12 @@ def put_key(event, session):
     except (TypeError, ValueError):
         return apigw.error(400, "installation_id is required")
     if not auth.can_manage(installation_id, session):
-        return apigw.error(403, "менять ключ может владелец аккаунта или администратор организации")
+        return apigw.error(403, "Only the account owner or an organisation admin can change the key", code="not_admin")
     key = str(data.get("key", "")).strip()
     if not GEMINI_KEY_RE.match(key):
-        return apigw.error(400, "ключ имеет неверный формат")
+        return apigw.error(400, "The key has an invalid format", code="bad_key_format")
     if not _validate_gemini_key(key):
-        return apigw.error(400, "Google не принял этот ключ")
+        return apigw.error(400, "Google rejected this key", code="key_rejected")
     config.byok_put(installation_id, key)
     log.info("BYOK set for installation %s by %s", installation_id, session["login"])
     return apigw.response(200, {"ok": True, "gemini_key": "own"})
@@ -147,7 +147,7 @@ def delete_key(event, session):
     except (TypeError, ValueError):
         return apigw.error(400, "installation_id is required")
     if not auth.can_manage(installation_id, session):
-        return apigw.error(403, "менять ключ может владелец аккаунта или администратор организации")
+        return apigw.error(403, "Only the account owner or an organisation admin can change the key", code="not_admin")
     config.byok_delete(installation_id)
     log.info("BYOK removed for installation %s by %s", installation_id, session["login"])
     return apigw.response(200, {"ok": True, "gemini_key": "service"})
@@ -207,7 +207,8 @@ def run_onboarding_job(job: dict) -> dict:
     repos = job.get("repos")
     if repos is None:
         repos = client.installation_repos()
-    results = onboarding.run_job(client, repos, job["api_url"], _dashboard())
+    results = onboarding.run_job(client, repos, job["api_url"], _dashboard(),
+                                 lang=config.env("REPORT_LANGUAGE", "en"))
     for r in results:
         if r["status"] == "opened":
             store.set_onboarding(config.env("TABLE_NAME"), r["repo"], r["pr_url"])
@@ -221,10 +222,11 @@ def request_onboarding(event, context, session):
     except (TypeError, ValueError):
         return apigw.error(400, "installation_id is required")
     if not auth.can_manage(installation_id, session):
-        return apigw.error(403, "запросить настройку может владелец аккаунта или администратор организации")
+        return apigw.error(403, "Only the account owner or an organisation admin can request setup", code="not_admin")
     _enqueue_onboarding(context, installation_id, None, apigw.self_url(event))
-    return apigw.response(202, {"ok": True, "message": "PlanGuard откроет PR с настройкой в репозиториях, "
-                                                       "где он ещё не подключён (обычно в течение минуты)."})
+    return apigw.response(202, {"ok": True, "code": "onboarding_queued",
+                                "message": "PlanGuard will open a setup PR in repositories where it is not set up yet "
+                                           "(usually within a minute)."})
 
 
 # --------------------------------------------------------------------------- router
@@ -244,7 +246,7 @@ def handler(event, context):
 
     session = sessions.current(event)
     if not session:
-        return apigw.error(401, "нужно войти через GitHub")
+        return apigw.error(401, "Sign in with GitHub first", code="sign_in_required")
     if route == "GET /me":
         return me(session)
     if route == "GET /settings":

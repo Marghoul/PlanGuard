@@ -10,6 +10,7 @@ import json
 import os
 from typing import Any
 
+from . import i18n
 from . import plan_parser as pp
 from .rules import HIGH, MEDIUM, finding
 
@@ -44,7 +45,7 @@ def _lookup(table: dict, key: Any) -> tuple[float | None, str]:
     if "_" in table:
         return float(table["_"]), ""
     if "_default" in table:
-        return float(table["_default"]), f"тип `{key}` нет в таблице цен, использована оценка"
+        return float(table["_default"]), f"type `{key}` is not in the price table, default price used"
     return None, ""
 
 
@@ -112,7 +113,8 @@ def estimate(ctx: pp.PlanContext, pricing: dict) -> dict:
         "currency": "USD",
         "monthly_delta": round(total, 2),
         "items": items,
-        "note": "Оценка по on-demand ценам us-east-1 (730 ч/мес); usage-based сервисы не учтены.",
+        "note": i18n.t("cost_note", i18n.DEFAULT),
+        "notes": {lang: i18n.t("cost_note", lang) for lang in i18n.LANGUAGES},
     }
 
 
@@ -123,16 +125,12 @@ def cost_findings(ctx: pp.PlanContext, cost: dict) -> list[dict]:
         if item["action"] in ("create", "replace") and (item["after"] or 0) >= EXPENSIVE_RESOURCE_USD:
             rc = by_address.get(item["address"])
             out.append(finding(
-                "COST-001", MEDIUM, "cost", rc, f"Дорогой ресурс: ~${item['after']:.2f}/мес",
-                f"`{item['address']}` ({item['type']}) обойдётся примерно в ${item['after']:.2f} в месяц. "
-                "Проверьте, нужен ли он в этом окружении, или выберите более дешёвый вариант "
-                "(например, VPC gateway endpoints вместо NAT Gateway, t4g вместо t3).",
+                "COST-001", MEDIUM, "cost", rc, "COST-001",
+                {"price": f"{item['after']:.2f}", "type": item["type"]},
                 "", {"monthly_usd": item["after"]}))
     delta = cost["monthly_delta"]
     if delta >= DELTA_MEDIUM_USD:
         severity = HIGH if delta >= DELTA_HIGH_USD else MEDIUM
-        out.append(finding(
-            "COST-002", severity, "cost", None, f"Стоимость растёт на ${delta:.2f}/мес",
-            f"Суммарно изменение добавит около ${delta:.2f} в месяц к счёту AWS.",
-            "", {"monthly_delta": delta}))
+        out.append(finding("COST-002", severity, "cost", None, "COST-002", {"delta": f"{delta:.2f}"},
+                           "", {"monthly_delta": delta}))
     return out

@@ -104,6 +104,7 @@ module "api" {
     DASHBOARD_URL         = "https://${module.frontend.domain_name}"
     GEMINI_MODEL          = var.gemini_model
     GEMINI_FALLBACK_MODEL = var.gemini_fallback_model
+    REPORT_LANGUAGE       = var.report_language
     BLOCK_THRESHOLD       = tostring(var.block_threshold)
     RETENTION_DAYS        = tostring(var.history_retention_days)
 

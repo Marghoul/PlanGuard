@@ -2,12 +2,14 @@
 
 Every finding is produced here, never by the LLM. The AI layer only explains
 findings that already exist, so the verdict is stable and reproducible.
+Finding texts live in i18n.RULES in English and Russian.
 """
 from __future__ import annotations
 
 import json
 from typing import Any, Iterable
 
+from . import i18n
 from . import plan_parser as pp
 
 CRITICAL, HIGH, MEDIUM, LOW = "critical", "high", "medium", "low"
@@ -39,34 +41,38 @@ IAM_ATTACHMENTS = {
 }
 
 RULE_CATALOG = {
-    "SEC-001": "SSH/RDP или все порты открыты для 0.0.0.0/0",
-    "SEC-002": "Публичный доступ к S3",
-    "SEC-003": "S3-бакет без явного шифрования",
-    "SEC-004": "База данных или диск без шифрования",
-    "SEC-005": "IAM-политика с wildcard-правами",
-    "SEC-006": "Публичный доступ к RDS",
-    "SEC-007": "Нестандартный порт открыт в интернет",
-    "REL-001": "Удаление stateful-ресурса",
-    "REL-002": "Пересоздание (replace) stateful-ресурса",
-    "REL-003": "Отключены бэкапы",
-    "REL-004": "Нет защиты от удаления / PITR",
-    "COST-001": "Дорогой ресурс",
-    "COST-002": "Большой рост стоимости в месяц",
+    "SEC-001": "SSH/RDP or all ports open to 0.0.0.0/0",
+    "SEC-002": "Public S3 access",
+    "SEC-003": "S3 bucket without explicit encryption",
+    "SEC-004": "Database or volume without encryption",
+    "SEC-005": "IAM policy with wildcard permissions",
+    "SEC-006": "Publicly accessible RDS",
+    "SEC-007": "Non-web port open to the internet",
+    "REL-001": "Stateful resource destroyed",
+    "REL-002": "Stateful resource replaced",
+    "REL-003": "Backups disabled",
+    "REL-004": "No deletion protection / PITR",
+    "COST-001": "Expensive resource",
+    "COST-002": "Large monthly cost increase",
 }
 
 
-def finding(rule_id: str, severity: str, category: str, rc: dict | None, title: str,
-            message: str, fix: str = "", evidence: dict | None = None) -> dict:
+def finding(rule_id: str, severity: str, category: str, rc: dict | None, text_key: str,
+            params: dict | None = None, fix: str = "", evidence: dict | None = None) -> dict:
     rc = rc or {}
+    address = rc.get("address", "(plan)")
+    texts = i18n.rule_texts(text_key, address=address, **(params or {}))
     return {
         "rule_id": rule_id,
         "severity": severity,
         "category": category,
-        "address": rc.get("address", "(plan)"),
+        "address": address,
         "resource_type": rc.get("type", ""),
         "action": pp.classify(rc) if rc else "noop",
-        "title": title,
-        "message": message,
+        # Report language is applied by engine.localize(); `texts` keeps both for the dashboard.
+        "title": texts[i18n.DEFAULT]["title"],
+        "message": texts[i18n.DEFAULT]["message"],
+        "texts": texts,
         "fix": fix.strip(),
         "evidence": evidence or {},
     }
@@ -130,11 +136,11 @@ def _sg_fix(port: int | str) -> str:
     port_line = f"{port}" if isinstance(port, int) else "443"
     return f"""
 ingress {{
-  description = "Доступ только из доверенной сети"
+  description = "Trusted network only"
   from_port   = {port_line}
   to_port     = {port_line}
   protocol    = "tcp"
-  cidr_blocks = ["203.0.113.10/32"] # IP офиса / VPN вместо 0.0.0.0/0
+  cidr_blocks = ["203.0.113.10/32"] # office / VPN address instead of 0.0.0.0/0
 }}
 """
 
@@ -151,27 +157,18 @@ def check_open_ingress(rc: dict) -> list[dict]:
         lo, hi = rng
         src = ", ".join(world)
         if lo == 0 and hi == 65535:
-            out.append(finding(
-                "SEC-001", CRITICAL, "security", rc, "Все порты открыты в интернет",
-                f"`{rc['address']}` разрешает входящий трафик на все порты с {src}. "
-                "Любой сервис за этой группой становится доступен из интернета.",
-                _sg_fix("all"), {"cidr": world, "ports": "all"}))
+            out.append(finding("SEC-001", CRITICAL, "security", rc, "SEC-001.all", {"src": src},
+                               _sg_fix("all"), {"cidr": world, "ports": "all"}))
             continue
         admin = [p for p in ADMIN_PORTS if lo <= p <= hi]
         for port in admin:
-            out.append(finding(
-                "SEC-001", CRITICAL, "security", rc, f"Порт {port} ({ADMIN_PORTS[port]}) открыт для {src}",
-                f"`{rc['address']}` открывает {ADMIN_PORTS[port]} (порт {port}) для {src}. "
-                "Такие порты постоянно сканируют боты и перебирают пароли. "
-                "Ограничьте источник адресом VPN/офиса или используйте AWS SSM Session Manager.",
-                _sg_fix(port), {"cidr": world, "from_port": lo, "to_port": hi}))
+            out.append(finding("SEC-001", CRITICAL, "security", rc, "SEC-001.admin",
+                               {"port": port, "service": ADMIN_PORTS[port], "src": src},
+                               _sg_fix(port), {"cidr": world, "from_port": lo, "to_port": hi}))
         if not admin and not (lo == hi and lo in WEB_PORTS):
             ports = f"{lo}" if lo == hi else f"{lo}-{hi}"
-            out.append(finding(
-                "SEC-007", MEDIUM, "security", rc, f"Порт {ports} открыт для {src}",
-                f"`{rc['address']}` открывает порт(ы) {ports} для всего интернета. "
-                "Если это не публичный веб-сервис, ограничьте источник.",
-                _sg_fix(lo), {"cidr": world, "from_port": lo, "to_port": hi}))
+            out.append(finding("SEC-007", MEDIUM, "security", rc, "SEC-007", {"ports": ports, "src": src},
+                               _sg_fix(lo), {"cidr": world, "from_port": lo, "to_port": hi}))
     return out
 
 
@@ -183,9 +180,7 @@ def check_s3_public(rc: dict) -> list[dict]:
         disabled = [flag for flag in PAB_FLAGS if a.get(flag) is False]
         if disabled:
             out.append(finding(
-                "SEC-002", HIGH, "security", rc, "Отключена блокировка публичного доступа S3",
-                f"В `{rc['address']}` выключены флаги: {', '.join(disabled)}. "
-                "Бакет может стать публичным через ACL или политику.",
+                "SEC-002", HIGH, "security", rc, "SEC-002.pab", {"flags": ", ".join(disabled)},
                 """
 block_public_acls       = true
 block_public_policy     = true
@@ -196,9 +191,8 @@ restrict_public_buckets = true
     if acl in PUBLIC_ACLS:
         sev = CRITICAL if acl == "public-read-write" else HIGH
         out.append(finding(
-            "SEC-002", sev, "security", rc, f"Публичный ACL `{acl}`",
-            f"`{rc['address']}` выдаёт ACL `{acl}`: содержимое бакета доступно посторонним.",
-            'acl = "private"  # а лучше object_ownership = "BucketOwnerEnforced" без ACL',
+            "SEC-002", sev, "security", rc, "SEC-002.acl", {"acl": acl},
+            'acl = "private"  # better: object_ownership = "BucketOwnerEnforced" and no ACLs',
             {"acl": acl}))
     if rtype == "aws_s3_bucket_policy":
         doc = _load_policy(a.get("policy"))
@@ -208,9 +202,8 @@ restrict_public_buckets = true
                 isinstance(principal, dict) and "*" in _as_list(principal.get("AWS")))
             if st.get("Effect") == "Allow" and is_public and not st.get("Condition"):
                 out.append(finding(
-                    "SEC-002", HIGH, "security", rc, "Политика бакета открыта для Principal \"*\"",
-                    f"`{rc['address']}` разрешает {_as_list(st.get('Action'))} любому пользователю интернета "
-                    "без условий. Для сайта используйте CloudFront OAC вместо публичного бакета.",
+                    "SEC-002", HIGH, "security", rc, "SEC-002.policy",
+                    {"actions": ", ".join(str(x) for x in _as_list(st.get("Action")))},
                     'condition {\n  test     = "StringEquals"\n  variable = "AWS:SourceArn"\n'
                     '  values   = [aws_cloudfront_distribution.this.arn]\n}',
                     {"actions": _as_list(st.get("Action"))}))
@@ -233,10 +226,7 @@ def check_bucket_encryption(rc: dict, ctx: pp.PlanContext) -> list[dict]:
             return []
     label = name or rc["address"]
     return [finding(
-        "SEC-003", MEDIUM, "security", rc, f"Бакет `{label}` создаётся без явного шифрования",
-        f"Для `{rc['address']}` нет ресурса aws_s3_bucket_server_side_encryption_configuration. "
-        "AWS по умолчанию включает SSE-S3, но явная настройка (KMS, bucket key) — требование "
-        "большинства политик безопасности и аудита.",
+        "SEC-003", MEDIUM, "security", rc, "SEC-003", {"label": label},
         f"""
 resource "aws_s3_bucket_server_side_encryption_configuration" "{rc.get('name', 'this')}" {{
   bucket = aws_s3_bucket.{rc.get('name', 'this')}.id
@@ -257,26 +247,19 @@ def check_db_and_volume_encryption(rc: dict) -> list[dict]:
     if rtype in ("aws_db_instance", "aws_rds_cluster") and not a.get("replicate_source_db"):
         if a.get("storage_encrypted") is not True:
             return [finding(
-                "SEC-004", HIGH, "security", rc, "База данных без шифрования",
-                f"`{rc['address']}` создаётся с storage_encrypted = false. Включить шифрование "
-                "потом можно только через снапшот и пересоздание базы.",
-                "storage_encrypted = true\nkms_key_id        = aws_kms_key.db.arn # опционально",
+                "SEC-004", HIGH, "security", rc, "SEC-004.db", {},
+                "storage_encrypted = true\nkms_key_id        = aws_kms_key.db.arn # optional",
                 {"storage_encrypted": a.get("storage_encrypted")})]
     if rtype == "aws_ebs_volume" and a.get("encrypted") is not True:
-        return [finding(
-            "SEC-004", MEDIUM, "security", rc, "EBS-диск без шифрования",
-            f"`{rc['address']}` создаётся без шифрования.", "encrypted = true",
-            {"encrypted": a.get("encrypted")})]
+        return [finding("SEC-004", MEDIUM, "security", rc, "SEC-004.ebs", {}, "encrypted = true",
+                        {"encrypted": a.get("encrypted")})]
     return []
 
 
 def check_rds_public(rc: dict) -> list[dict]:
     if rc.get("type") in ("aws_db_instance", "aws_rds_cluster_instance") and pp.after(rc).get("publicly_accessible") is True:
-        return [finding(
-            "SEC-006", CRITICAL, "security", rc, "База данных доступна из интернета",
-            f"`{rc['address']}` имеет publicly_accessible = true. База получает публичный адрес; "
-            "держите её в приватных подсетях и подключайтесь через приложение или бастион.",
-            "publicly_accessible = false", {"publicly_accessible": True})]
+        return [finding("SEC-006", CRITICAL, "security", rc, "SEC-006", {}, "publicly_accessible = false",
+                        {"publicly_accessible": True})]
     return []
 
 
@@ -297,25 +280,18 @@ def check_iam(rc: dict) -> list[dict]:
             acts = [x for x in _as_list(st.get("Action")) if isinstance(x, str)]
             if any(x in ("*", "*:*") for x in acts):
                 out.append(finding(
-                    "SEC-005", CRITICAL, "security", rc, "IAM-политика даёт полный доступ (*:*)",
-                    f"`{rc['address']}` разрешает Action \"*\" на Resource \"*\" — это права администратора "
-                    "аккаунта. Утечка такой роли означает компрометацию всего AWS-аккаунта.",
+                    "SEC-005", CRITICAL, "security", rc, "SEC-005.admin", {},
                     'statement {\n  actions   = ["s3:GetObject", "s3:PutObject"]\n'
                     '  resources = ["${aws_s3_bucket.app.arn}/*"]\n}',
                     {"actions": acts}))
                 break
             broad = [x for x in acts if x.endswith(":*")]
             if broad:
-                out.append(finding(
-                    "SEC-005", MEDIUM, "security", rc, f"Широкие права {', '.join(broad)} на все ресурсы",
-                    f"`{rc['address']}` выдаёт {', '.join(broad)} на Resource \"*\". "
-                    "Перечислите конкретные действия и ARN ресурсов (least privilege).",
-                    "", {"actions": broad}))
+                out.append(finding("SEC-005", MEDIUM, "security", rc, "SEC-005.broad",
+                                   {"actions": ", ".join(broad)}, "", {"actions": broad}))
     if rtype in IAM_ATTACHMENTS and str(a.get("policy_arn", "")).endswith(":policy/AdministratorAccess"):
-        out.append(finding(
-            "SEC-005", HIGH, "security", rc, "Подключена политика AdministratorAccess",
-            f"`{rc['address']}` подключает AdministratorAccess. Создайте политику с минимально "
-            "необходимыми правами.", "", {"policy_arn": a.get("policy_arn")}))
+        out.append(finding("SEC-005", HIGH, "security", rc, "SEC-005.attach", {}, "",
+                           {"policy_arn": a.get("policy_arn")}))
     return out
 
 
@@ -326,18 +302,14 @@ def check_stateful_changes(rc: dict) -> list[dict]:
         return []
     kind = pp.classify(rc)
     if kind == "delete":
-        return [finding(
-            "REL-001", CRITICAL, "reliability", rc, "Удаление ресурса с данными",
-            f"`{rc['address']}` будет удалён вместе с данными. Убедитесь, что это намеренно "
-            "и есть свежий бэкап/снапшот.",
-            "lifecycle {\n  prevent_destroy = true\n}", {"actions": list(pp.actions(rc))})]
+        return [finding("REL-001", CRITICAL, "reliability", rc, "REL-001", {},
+                        "lifecycle {\n  prevent_destroy = true\n}", {"actions": list(pp.actions(rc))})]
     if kind == "replace":
         paths = [".".join(str(p) for p in path) for path in rc.get("replace_paths") or []]
-        why = f" Причина — изменение атрибутов: {', '.join(paths)}." if paths else ""
+        key, params = ("REL-002.paths", {"paths": ", ".join(paths)}) if paths else ("REL-002", {})
         return [finding(
-            "REL-002", HIGH, "reliability", rc, "Ресурс с данными будет пересоздан",
-            f"`{rc['address']}` будет удалён и создан заново (replace), данные будут потеряны.{why}",
-            "lifecycle {\n  prevent_destroy = true\n}\n# или верните прежнее значение атрибута, вызывающего replace",
+            "REL-002", HIGH, "reliability", rc, key, params,
+            "lifecycle {\n  prevent_destroy = true\n}\n# or revert the attribute that forces replacement",
             {"actions": list(pp.actions(rc)), "replace_paths": paths})]
     return []
 
@@ -348,23 +320,17 @@ def check_backups(rc: dict) -> list[dict]:
         return out
     if rtype == "aws_db_instance":
         if a.get("backup_retention_period") == 0:
-            out.append(finding(
-                "REL-003", HIGH, "reliability", rc, "Автоматические бэкапы отключены",
-                f"У `{rc['address']}` backup_retention_period = 0: point-in-time восстановление невозможно.",
-                "backup_retention_period = 7", {"backup_retention_period": 0}))
+            out.append(finding("REL-003", HIGH, "reliability", rc, "REL-003", {},
+                               "backup_retention_period = 7", {"backup_retention_period": 0}))
         if a.get("deletion_protection") is False and a.get("skip_final_snapshot") is True:
-            out.append(finding(
-                "REL-004", LOW, "reliability", rc, "Нет защиты от удаления и финального снапшота",
-                f"`{rc['address']}` можно удалить без финального снапшота.",
-                "deletion_protection = true\nskip_final_snapshot = false", {}))
+            out.append(finding("REL-004", LOW, "reliability", rc, "REL-004.db", {},
+                               "deletion_protection = true\nskip_final_snapshot = false", {}))
     if rtype == "aws_dynamodb_table":
         pitr = a.get("point_in_time_recovery") or []
         enabled = any(isinstance(p, dict) and p.get("enabled") for p in pitr)
         if not enabled:
-            out.append(finding(
-                "REL-004", LOW, "reliability", rc, "Не включён point-in-time recovery",
-                f"Для `{rc['address']}` не включён PITR — случайно удалённые записи не восстановить.",
-                "point_in_time_recovery {\n  enabled = true\n}", {}))
+            out.append(finding("REL-004", LOW, "reliability", rc, "REL-004.pitr", {},
+                               "point_in_time_recovery {\n  enabled = true\n}", {}))
     return out
 
 

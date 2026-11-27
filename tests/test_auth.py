@@ -312,7 +312,7 @@ class AiBudgetTest(unittest.TestCase):
     def test_comment_shows_source(self):
         self.analysis["ai"] = None
         self.analysis["ai_source"] = "quota"
-        self.assertIn("лимит", report.render_comment(self.analysis))
+        self.assertIn("limit", report.render_comment(self.analysis))
 
 
 if __name__ == "__main__":

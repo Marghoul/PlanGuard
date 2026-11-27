@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PlanGuard</title>
-  <meta name="description" content="PlanGuard: риски Terraform-изменений по безопасности и стоимости">
+  <meta name="description" content="PlanGuard: security and cost risks of Terraform changes in every pull request">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
   <script src="config.js"></script>
@@ -17,15 +17,16 @@
       <span id="env" class="env"></span>
     </a>
     <nav>
-      <a href="#/">Репозитории</a>
-      <a href="#/upload">Загрузить план</a>
-      <a href="#/settings">Настройки</a>
+      <a href="#/" data-i18n="nav.repos">Repositories</a>
+      <a href="#/upload" data-i18n="nav.upload">Upload plan</a>
+      <a href="#/settings" data-i18n="nav.settings">Settings</a>
+      <span id="lang" class="lang" role="group" aria-label="Language"></span>
       <span id="auth" class="auth"></span>
     </nav>
   </header>
   <main id="app" aria-live="polite"></main>
-  <footer class="footer">
-    Риски находят детерминированные правила, ИИ (Gemini) только объясняет их.
+  <footer class="footer" data-i18n="footer">
+    Risks are found by deterministic rules; AI (Gemini) only explains them.
   </footer>
   <script type="module" src="app.js"></script>
 </body>

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 
+from . import i18n
 from . import plan_parser as pp
 
 MAX_NODES = 60
@@ -19,10 +20,10 @@ def _label(text: str) -> str:
     return text.replace('"', "#quot;").replace("<", "#lt;").replace(">", "#gt;")
 
 
-def build(ctx: pp.PlanContext, findings: list[dict]) -> str:
+def build(ctx: pp.PlanContext, findings: list[dict], lang: str = i18n.DEFAULT) -> str:
     changed = ctx.changed()[:MAX_NODES]
     if not changed:
-        return 'flowchart LR\n  empty["Нет изменений"]'
+        return f'flowchart LR\n  empty["{i18n.t("no_changes", lang)}"]'
     risky = defaultdict(list)
     for f in findings:
         risky[f["address"]].append(f["severity"])

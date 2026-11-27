@@ -91,6 +91,17 @@ variable "gemini_fallback_model" {
   default     = "gemini-flash-lite-latest"
 }
 
+variable "report_language" {
+  description = "Language of bot texts: PR comments, commit statuses, Gemini explanations, onboarding PRs (en or ru). The dashboard has its own EN/RU switch."
+  type        = string
+  default     = "en"
+
+  validation {
+    condition     = contains(["en", "ru"], var.report_language)
+    error_message = "report_language must be en or ru."
+  }
+}
+
 variable "block_threshold" {
   description = "Risk score (0-100) at which PlanGuard fails the commit status and blocks merge."
   type        = number

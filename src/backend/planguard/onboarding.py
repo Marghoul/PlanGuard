@@ -60,10 +60,12 @@ def render_workflow(dirs: list[str], api_url: str) -> str:
     return WORKFLOW_TEMPLATE.replace("__DIRS__", matrix).replace("__API__", api_url.rstrip("/"))
 
 
-def render_pr_body(dirs: list[str], dashboard_url: str) -> str:
+def render_pr_body(dirs: list[str], dashboard_url: str, lang: str = "en") -> str:
     dir_list = "\n".join(f"- `{d}`" for d in dirs)
-    dashboard = f"\n\nИстория и диаграммы: {dashboard_url}" if dashboard_url else ""
-    return PR_BODY_TEMPLATE.format(dirs=dir_list, dashboard=dashboard)
+    label = "История и диаграммы" if lang == "ru" else "History and diagrams"
+    dashboard = f"\n\n{label}: {dashboard_url}" if dashboard_url else ""
+    template = PR_BODY_TEMPLATE_RU if lang == "ru" else PR_BODY_TEMPLATE_EN
+    return template.format(dirs=dir_list, dashboard=dashboard)
 
 
 # --------------------------------------------------------------------------- GitHub operations
@@ -78,7 +80,7 @@ def _exists(client, path: str) -> bool:
         raise
 
 
-def onboard_repo(client, repo: str, api_url: str, dashboard_url: str) -> dict:
+def onboard_repo(client, repo: str, api_url: str, dashboard_url: str, lang: str = "en") -> dict:
     """Open the onboarding PR in one repository. Idempotent: safe to repeat for webhook retries."""
     info = client.request("GET", f"/repos/{repo}")
     if info.get("archived"):
@@ -106,19 +108,19 @@ def onboard_repo(client, repo: str, api_url: str, dashboard_url: str) -> dict:
         "branch": BRANCH,
     })
     pr = client.request("POST", f"/repos/{repo}/pulls", {
-        "title": "🛡️ Подключить PlanGuard: проверка Terraform в каждом PR",
+        "title": PR_TITLE.get(lang, PR_TITLE["en"]),
         "head": BRANCH, "base": default,
-        "body": render_pr_body(dirs, dashboard_url),
+        "body": render_pr_body(dirs, dashboard_url, lang),
         "maintainer_can_modify": True,
     })
     return {"repo": repo, "status": "opened", "pr_url": pr.get("html_url", ""), "dirs": dirs}
 
 
-def run_job(client, repos: list[str], api_url: str, dashboard_url: str) -> list[dict]:
+def run_job(client, repos: list[str], api_url: str, dashboard_url: str, lang: str = "en") -> list[dict]:
     results = []
     for repo in repos[:MAX_REPOS_PER_JOB]:
         try:
-            result = onboard_repo(client, repo, api_url, dashboard_url)
+            result = onboard_repo(client, repo, api_url, dashboard_url, lang)
         except urllib.error.HTTPError as exc:
             reason = "no permission (App needs Contents and Workflows: write)" if exc.code in (403, 404) else f"HTTP {exc.code}"
             result = {"repo": repo, "status": "error", "reason": reason}
@@ -217,8 +219,8 @@ jobs:
           fi
           {
             echo "### 🛡️ PlanGuard ($WORKDIR): $(jq -r .headline resp.json)"
-            echo "- Вердикт: **$(jq -r .verdict resp.json)**, находок: $(jq -r .findings resp.json)"
-            echo "- [Открыть в дашборде]($(jq -r .url resp.json))"
+            echo "- Verdict: **$(jq -r .verdict resp.json)**, findings: $(jq -r .findings resp.json)"
+            echo "- [Open in dashboard]($(jq -r .url resp.json))"
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$(jq -r .verdict resp.json)" = "block" ]; then
             echo "::error::PlanGuard blocked this change: $(jq -r .url resp.json)"
@@ -226,7 +228,32 @@ jobs:
           fi
 """
 
-PR_BODY_TEMPLATE = """### 🛡️ PlanGuard подключён к репозиторию
+PR_TITLE = {"en": "🛡️ Set up PlanGuard: Terraform review in every PR",
+            "ru": "🛡️ Подключить PlanGuard: проверка Terraform в каждом PR"}
+
+PR_BODY_TEMPLATE_EN = """### 🛡️ PlanGuard is connected to this repository
+
+This PR adds `.github/workflows/planguard.yml`. After merge every pull request that changes Terraform is checked
+automatically: security, reliability and cost risks, a plain-language explanation and fix from AI,
+a PR comment and the `PlanGuard` status check.
+
+**Terraform directories found:**
+{dirs}
+
+**What to do:** nothing — review the PlanGuard report below and press **Merge**.
+No secrets or keys are needed: the repository proves its identity with a one-time GitHub OIDC token.
+
+**Default mode:** `terraform plan` runs with mock AWS credentials and an empty local state, so nothing in your cloud
+is read or changed and every resource shows up as "create". If the plan fails:
+- variables without defaults → add them to `terraform.tfvars` or as `env: TF_VAR_<name>` in the workflow;
+- AWS `data` sources need real access → configure credentials and set the repository variable `PLANGUARD_MOCK_AWS = false`.
+
+**Block merges on high risk:** Settings → Branches → rule for the default branch → Require status checks → `PlanGuard`.{dashboard}
+
+<sub>Opened by the PlanGuard GitHub App. Not needed? Close it and delete the `planguard/setup` branch; the bot will only propose setup again if you request it in the dashboard settings.</sub>
+"""
+
+PR_BODY_TEMPLATE_RU = """### 🛡️ PlanGuard подключён к репозиторию
 
 Этот PR добавляет `.github/workflows/planguard.yml`. После merge каждый pull request с изменениями Terraform
 будет автоматически проверяться: риски безопасности, надёжности и стоимости, объяснение и исправление от ИИ,

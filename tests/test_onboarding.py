@@ -46,6 +46,9 @@ class RenderTest(unittest.TestCase):
         body = onboarding.render_pr_body(["infra"], "https://d.cloudfront.net")
         self.assertIn("`infra`", body)
         self.assertIn("https://d.cloudfront.net", body)
+        self.assertIn("What to do", body)
+        self.assertIn("Что нужно сделать", onboarding.render_pr_body(["infra"], "", "ru"))
+        self.assertIn("Set up PlanGuard", onboarding.PR_TITLE["en"])
 
 
 class FakeGitHub:

@@ -87,7 +87,7 @@ class RiskyPlanTest(unittest.TestCase):
     def test_comment(self):
         md = report.render_comment(self.a, "https://example.cloudfront.net/#/analysis/abc")
         self.assertTrue(md.startswith(report.MARKER))
-        self.assertIn("merge заблокирован", md)
+        self.assertIn("merge blocked", md)
         self.assertIn("SEC-001", md)
         self.assertIn("```hcl", md)
         self.assertLessEqual(len(report.status_description(self.a)), 140)
@@ -100,7 +100,7 @@ class SafePlanTest(unittest.TestCase):
         self.assertEqual(a["score"], 0)
         self.assertEqual(a["verdict"], "pass")
         self.assertAlmostEqual(a["cost"]["monthly_delta"], 7.59, places=2)
-        self.assertIn("Рисков не найдено", report.render_comment(a))
+        self.assertIn("No risks found", report.render_comment(a))
 
 
 class RuleTest(unittest.TestCase):
@@ -186,8 +186,37 @@ class DemoScenarioTest(unittest.TestCase):
         }
         a = engine.analyze(plan)
         self.assertEqual(a["score"], 41)
-        self.assertEqual(a["level_label"], "высокий")
+        self.assertEqual(a["level_label"], "high")
+        ru = engine.analyze(plan, lang="ru")
+        self.assertEqual(ru["level_label"], "высокий")
+        self.assertIn("Порт 22 (SSH) открыт", ru["findings"][0]["title"])
         self.assertEqual(a["verdict"], "block")
+
+
+class LanguageTest(unittest.TestCase):
+    def test_both_languages_are_stored(self):
+        a = engine.analyze(load("plan_risky.json"))
+        self.assertEqual(a["lang"], "en")
+        for f in a["findings"]:
+            self.assertEqual(set(f["texts"]), {"en", "ru"})
+            self.assertEqual(f["title"], f["texts"]["en"]["title"])
+        self.assertEqual(set(a["cost"]["notes"]), {"en", "ru"})
+
+    def test_russian_report(self):
+        a = engine.analyze(load("plan_risky.json"), lang="ru")
+        md = report.render_comment(a)
+        self.assertIn("merge заблокирован", md)
+        self.assertIn("Ожидаемая стоимость", md)
+        self.assertIn("/мес", report.status_description(a))
+        self.assertTrue(all(f["title"] == f["texts"]["ru"]["title"] for f in a["findings"]))
+
+    def test_unknown_language_falls_back_to_english(self):
+        self.assertEqual(engine.analyze(load("plan_safe.json"), lang="de")["lang"], "en")
+
+    def test_prompt_asks_for_report_language(self):
+        a = engine.analyze(load("plan_risky.json"), lang="ru")
+        self.assertIn('"language": "Russian"', ai.build_prompt(a, []))
+        self.assertNotEqual(ai.cache_key(a, [], "m"), ai.cache_key(engine.analyze(load("plan_risky.json")), [], "m"))
 
 
 class CommentSafetyTest(unittest.TestCase):

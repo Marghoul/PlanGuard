@@ -76,7 +76,7 @@ def _compact_result(analysis: dict) -> str:
     text = json.dumps(analysis, ensure_ascii=False, default=str)
     if len(text.encode("utf-8")) <= MAX_RESULT_BYTES:
         return text
-    trimmed = {**analysis, "mermaid": 'flowchart LR\n  big["Диаграмма слишком большая"]'}
+    trimmed = {**analysis, "mermaid": 'flowchart LR\n  big["Diagram is too large"]'}
     trimmed["findings"] = [{**f, "ai_fix": "", "fix": ""} for f in analysis["findings"]][:100]
     return json.dumps(trimmed, ensure_ascii=False, default=str)[:MAX_RESULT_BYTES]
 

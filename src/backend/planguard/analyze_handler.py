@@ -13,7 +13,7 @@ import re
 import time
 import uuid
 
-from . import ai, ai_budget, apigw, auth, config, engine, jwt_rsa, oidc, report, sessions, store
+from . import ai, ai_budget, apigw, auth, config, engine, i18n, jwt_rsa, oidc, report, sessions, store
 from . import cost as cost_mod
 from .github import GitHubApp, NotInstalled, safe_call
 
@@ -111,15 +111,18 @@ def handler(event, _context):
         return apigw.error(400, "body must be a JSON object")
 
     table = config.env("TABLE_NAME")
+    # Bot texts (PR comment, status, Gemini) use REPORT_LANGUAGE; manual uploads may ask for the dashboard language.
+    lang = i18n.norm(config.env("REPORT_LANGUAGE", i18n.DEFAULT))
     dashboard = config.env("DASHBOARD_URL").rstrip("/")
     gh, installation_id, quota_scope, quota_limit = None, None, "", 0
 
     if route.endswith("/analyze/manual"):
         session = sessions.current(event)
         if not session:
-            return apigw.error(401, "войдите через GitHub, чтобы загружать планы вручную")
+            return apigw.error(401, "Sign in with GitHub to upload plans manually", code="sign_in_required")
         label = LABEL_RE.sub("-", str(payload.get("label") or "upload"))[:60].strip("-") or "upload"
         meta = {"repo": auth.manual_repo(session["login"]), "source": "manual", "workdir": label, "private": True}
+        lang = i18n.norm(str(payload.get("lang") or lang))
         quota_scope, quota_limit = f"user:{session['login']}", config.env_int("MANUAL_AI_DAILY_LIMIT", 10)
     else:
         meta, err = _authenticate_action(event, payload)
@@ -132,8 +135,8 @@ def handler(event, _context):
             gh, installation_id = app.client_for_repo(meta["repo"])
         except NotInstalled:
             slug = config.env("GITHUB_APP_SLUG")
-            hint = f" Установите: https://github.com/apps/{slug}/installations/new" if slug else ""
-            return apigw.error(403, f"PlanGuard App не установлен в {meta['repo']}.{hint}")
+            hint = f" Install it: https://github.com/apps/{slug}/installations/new" if slug else ""
+            return apigw.error(403, f"The PlanGuard GitHub App is not installed on {meta['repo']}.{hint}")
         quota_scope, quota_limit = f"inst:{installation_id}", config.env_int("AI_DAILY_LIMIT", 30)
 
     private = meta.pop("private")
@@ -142,14 +145,14 @@ def handler(event, _context):
     link = f"{dashboard}/#/analysis/{meta['analysis_id']}" if dashboard else ""
 
     if gh and meta.get("sha"):
-        safe_call(gh.set_status, meta["repo"], meta["sha"], "pending", "PlanGuard анализирует план…", link)
+        safe_call(gh.set_status, meta["repo"], meta["sha"], "pending", i18n.t("status_pending", lang), link)
 
     plan = payload.get("plan")
     try:
-        analysis = engine.analyze(plan, _pricing(), config.env_int("BLOCK_THRESHOLD", 40))
+        analysis = engine.analyze(plan, _pricing(), config.env_int("BLOCK_THRESHOLD", 40), lang)
     except engine.PlanError as exc:
         if gh and meta.get("sha"):
-            safe_call(gh.set_status, meta["repo"], meta["sha"], "error", f"Некорректный план: {exc}"[:140], link)
+            safe_call(gh.set_status, meta["repo"], meta["sha"], "error", i18n.t("status_invalid", lang, error=exc)[:140], link)
         return apigw.error(400, str(exc))
 
     model = config.env("GEMINI_MODEL", "gemini-flash-latest")
