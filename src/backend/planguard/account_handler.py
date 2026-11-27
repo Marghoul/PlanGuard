@@ -170,8 +170,10 @@ def webhook(event, context=None):
     change = webhooks.changes(name, payload)
     if change:
         store.apply_installation_change(config.env("TABLE_NAME"), change)
-        log.info("webhook %s/%s installation=%s added=%d removed=%d", name, payload.get("action"),
-                 change["installation"]["id"], len(change["added"]), len(change["removed"]))
+        refreshed = store.sync_sessions(config.env("TABLE_NAME"), change, webhooks.sender(payload))
+        log.info("webhook %s/%s installation=%s added=%d removed=%d sessions_refreshed=%d", name,
+                 payload.get("action"), change["installation"]["id"], len(change["added"]),
+                 len(change["removed"]), refreshed)
         if change["status"] == "active" and change["onboard"] != []:
             _enqueue_onboarding(context, change["installation"]["id"], change["onboard"], apigw.self_url(event))
     return apigw.response(200, {"ok": True})

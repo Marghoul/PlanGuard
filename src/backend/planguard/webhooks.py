@@ -18,6 +18,11 @@ def _repos(items) -> dict[str, bool]:
     return {r["full_name"]: bool(r.get("private", True)) for r in items or [] if isinstance(r, dict) and r.get("full_name")}
 
 
+def sender(payload: dict) -> str:
+    """GitHub login of the user who triggered the event (e.g. who installed the App)."""
+    return str((payload.get("sender") or {}).get("login", ""))
+
+
 def changes(event: str, payload: dict) -> dict | None:
     """Normalise an installation event.
 

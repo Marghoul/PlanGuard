@@ -167,6 +167,10 @@ class VisibilityTest(unittest.TestCase):
         self.assertFalse(auth.can_view("manual/bob", True, self.session))
         self.assertFalse(auth.can_view("manual/alice", True, None))
 
+    def test_merge_repos(self):
+        self.assertEqual(auth.merge_repos(["a/x", "a/y"], ["a/z", "a/x"], ["a/y"]), ["a/x", "a/z"])
+        self.assertEqual(auth.merge_repos([], [], []), [])
+
     def test_can_manage(self):
         session = {"installations": [{"id": 5, "can_manage": True}, {"id": 6, "can_manage": False}]}
         self.assertTrue(auth.can_manage(5, session))

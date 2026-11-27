@@ -205,9 +205,62 @@ def set_onboarding(table_name: str, repo: str, pr_url: str) -> None:
 # --------------------------------------------------------------------------- sessions
 
 def put_session(table_name: str, key: str, data: dict, ttl_seconds: int) -> None:
-    _table(table_name).put_item(Item={
-        "pk": f"SESSION#{key}", "sk": "META", **data, "expires_at": int(time.time()) + ttl_seconds,
-    })
+    table = _table(table_name)
+    expires = int(time.time()) + ttl_seconds
+    table.put_item(Item={"pk": f"SESSION#{key}", "sk": "META", **data, "expires_at": expires})
+    # Pointers so installation webhooks can refresh the repository list of open sessions
+    # (repos added after sign-in show up without signing in again).
+    table.put_item(Item={"pk": f"USERSESS#{data['login'].lower()}", "sk": key, "expires_at": expires})
+    for inst in data.get("installations") or []:
+        table.put_item(Item={"pk": f"INSTSESS#{inst['id']}", "sk": key, "expires_at": expires})
+
+
+def _session_keys(table, pk: str) -> set[str]:
+    items = table.query(KeyConditionExpression=Key("pk").eq(pk)).get("Items", [])
+    return {i["sk"] for i in items if int(i.get("expires_at", 0)) >= time.time()}
+
+
+def sync_sessions(table_name: str, change: dict, sender: str = "") -> int:
+    """Apply an installation change to the repository lists of open sessions.
+
+    Sessions are found through INSTSESS#<installation> pointers, and for a brand-new
+    installation through USERSESS#<sender> (the user who just installed the App).
+    """
+    from .auth import merge_repos
+
+    added, removed = list(change["added"]), list(change["removed"])
+    if not added and not removed:
+        return 0
+    table = _table(table_name)
+    inst = change["installation"]
+    keys = _session_keys(table, f"INSTSESS#{inst['id']}")
+    new_keys = _session_keys(table, f"USERSESS#{sender.lower()}") - keys if sender else set()
+    updated = 0
+    for key in keys | new_keys:
+        item = table.get_item(Key={"pk": f"SESSION#{key}", "sk": "META"}).get("Item")
+        if not item or int(item.get("expires_at", 0)) < time.time():
+            continue
+        installations = plain(item.get("installations") or [])
+        entry = next((i for i in installations if int(i["id"]) == int(inst["id"])), None)
+        login = str(item.get("login", "")).lower()
+        is_owner = inst["type"] == "User" and inst["account"].lower() == login
+        # Only the account owner / org admin is guaranteed to see every repository of the installation.
+        # Other org members get removals only and pick up additions at their next sign-in.
+        may_add = is_owner or bool(entry and entry.get("can_manage"))
+        values = {":r": merge_repos(item.get("repos") or [], added if may_add else [], removed)}
+        expr = "SET repos = :r"
+        if key in new_keys and entry is None and is_owner:
+            installations.append({"id": inst["id"], "account": inst["account"], "type": inst["type"],
+                                  "can_manage": True, "repos": len(added)})
+            values[":i"] = installations
+            expr += ", installations = :i"
+            table.put_item(Item={"pk": f"INSTSESS#{inst['id']}", "sk": key, "expires_at": int(item["expires_at"])})
+        elif key in new_keys and entry is None:
+            continue
+        table.update_item(Key={"pk": f"SESSION#{key}", "sk": "META"}, UpdateExpression=expr,
+                          ExpressionAttributeValues=values)
+        updated += 1
+    return updated
 
 
 def get_session(table_name: str, key: str) -> dict | None:

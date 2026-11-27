@@ -129,7 +129,7 @@ data "aws_iam_policy_document" "account" {
   # Sessions, installations, REPOS visibility, quota read-out.
   statement {
     sid       = "SessionsInstallations"
-    actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem"]
+    actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem", "dynamodb:Query"]
     resources = [var.history_table_arn]
   }
 

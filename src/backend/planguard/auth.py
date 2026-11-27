@@ -81,6 +81,11 @@ def can_view(repo: str, private: object, session: dict | None) -> bool:
     return repo in set(session.get("repos") or [])
 
 
+def merge_repos(current: list[str], added: list[str], removed: list[str]) -> list[str]:
+    """Session repository list after an installation webhook (pure helper)."""
+    return sorted((set(current) | set(added)) - set(removed))
+
+
 def can_manage(installation_id: int, session: dict | None) -> bool:
     if not session:
         return False
