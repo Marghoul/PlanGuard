@@ -1,28 +1,33 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PlanGuard</title>
   <meta name="description" content="PlanGuard: security and cost risks of Terraform changes in every pull request">
+  <meta name="color-scheme" content="light dark">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <script src="theme-init.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="styles.css">
   <script src="config.js"></script>
 </head>
 <body>
+  <a class="sr-only" href="#app">Skip to content</a>
   <header class="topbar">
-    <a class="brand" href="#/">
-      <img src="favicon.svg" alt="" width="24" height="24">
+    <a class="brand" href="#/" aria-label="PlanGuard home">
+      <span class="brand-mark" id="brand-mark"></span>
       <span>PlanGuard</span>
       <span id="env" class="env"></span>
     </a>
-    <nav>
-      <a href="#/" data-i18n="nav.repos">Repositories</a>
-      <a href="#/upload" data-i18n="nav.upload">Upload plan</a>
-      <a href="#/settings" data-i18n="nav.settings">Settings</a>
-      <span id="lang" class="lang" role="group" aria-label="Language"></span>
-      <span id="auth" class="auth"></span>
-    </nav>
+    <nav class="nav" id="nav" aria-label="Main"></nav>
+    <div class="toolbar">
+      <span id="lang" class="segmented" role="group" aria-label="Language"></span>
+      <span id="theme" class="segmented" role="group" aria-label="Theme"></span>
+      <span id="auth"></span>
+    </div>
   </header>
   <main id="app" aria-live="polite"></main>
   <footer class="footer" data-i18n="footer">
