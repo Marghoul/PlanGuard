@@ -455,7 +455,9 @@ function renderAnalysis(result, meta = {}) {
         h("td", { class: "num" }, (i.delta >= 0 ? "+" : "") + i.delta.toFixed(2)))))),
     h("p", { class: "muted small" }, costNote)) : null;
 
-  app.replaceChildren(h("p", {}, h("a", { href: meta.repo ? `#/repo/${meta.repo}` : "#/" }, t("back"))), head, ai, findings, diagramCard, costCard);
+  // replaceChildren() would print null as text: drop the optional cards that are absent.
+  app.replaceChildren(...[h("p", {}, h("a", { href: meta.repo ? `#/repo/${meta.repo}` : "#/" }, t("back"))),
+    head, ai, findings, diagramCard, costCard].filter(Boolean));
   renderMermaid(diagram, result.mermaid);
 }
 
@@ -576,7 +578,8 @@ async function viewSettings() {
     h("div", { class: "card notice" },
       h("p", {}, t("settings.who_pays"), t("settings.byok")),
       installUrl() ? h("p", {}, h("a", { href: installUrl(), target: "_blank", rel: "noopener" }, t("settings.change_repos"))) : null),
-    cards.length ? cards : h("div", { class: "card" }, t("settings.no_installs")),
+    // replaceChildren() does not flatten arrays: spread the cards, otherwise they are stringified.
+    ...(cards.length ? cards : [h("div", { class: "card" }, t("settings.no_installs"))]),
     h("div", { class: "card" }, h("h2", {}, t("settings.manual")), usageBar(data.manual.used_today, data.manual.daily_limit)));
 }
 
