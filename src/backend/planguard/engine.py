@@ -54,6 +54,7 @@ def analyze(plan: dict, pricing: dict | None = None,
             for rc in ctx.changed()
         ],
         "mermaid": diagram.build(ctx, findings, lang),
+        "graph": diagram.build_graph(ctx, findings),
         "terraform_version": plan.get("terraform_version"),
     }
 

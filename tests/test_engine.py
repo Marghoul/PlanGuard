@@ -75,6 +75,18 @@ class RiskyPlanTest(unittest.TestCase):
         self.assertRegex(m, r"r\d+ --> r\d+")  # instance -> security group edge
         self.assertNotIn("aws_caller_identity", m)  # data sources excluded
 
+    def test_graph(self):
+        g = self.a["graph"]
+        by_addr = {n["address"]: n for n in g["nodes"]}
+        self.assertEqual(len(g["nodes"]), 6)                            # data sources excluded
+        self.assertEqual(by_addr["aws_db_instance.legacy"]["action"], "delete")
+        self.assertEqual(by_addr["aws_security_group.web"]["severity"], "critical")
+        self.assertIsNone(by_addr["aws_instance.web"]["severity"])
+        self.assertEqual(by_addr["module.ci.aws_iam_policy.deploy"]["module"], "module.ci")
+        # aws_instance.web references aws_security_group.web
+        self.assertIn([by_addr["aws_instance.web"]["id"], by_addr["aws_security_group.web"]["id"]], g["edges"])
+        self.assertFalse(g["truncated"])
+
     def test_redaction(self):
         safe = pp.redact_plan(self.plan)
         text = json.dumps(safe)

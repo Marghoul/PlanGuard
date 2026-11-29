@@ -1,10 +1,8 @@
 // PlanGuard dashboard: plain ES module, no build step.
-// All dynamic text goes through textContent; only Mermaid's sanitized SVG and our own static
-// SVG icon paths are inserted as markup.
+// All dynamic text goes through textContent; only our own static SVG icon paths are inserted as markup.
 
 const CONFIG = window.PLANGUARD_CONFIG || { apiUrl: "", environment: "local" };
 const API = (CONFIG.apiUrl || "").replace(/\/$/, "");
-const MERMAID_URL = "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
 const app = document.getElementById("app");
 const SEVERITIES = ["critical", "high", "medium", "low"];
 
@@ -44,10 +42,14 @@ const I18N = {
     "th.updated": "Updated", "th.when": "When", "th.risk": "Risk", "th.findings": "Findings",
     "th.resource": "Resource", "th.action": "Action", "th.before": "Before", "th.after": "After", "th.delta": "Δ $/mo",
     "trend.title": "Risk score trend", "trend.aria": "Risk score of each analysis over time", "trend.threshold": "block threshold",
-    "trend.hint": "Each dot is one analysis. Above the dashed line the merge is blocked. Click a dot to open it.",
+    "trend.hint": "Each dot is one analysis; above the dashed line the merge is blocked. Hover for details, click to open it below.",
     "history.title": "Analyses", "no_data": "No data",
     "back.repos": "Repositories", "back": "Back",
-    "diagram.failed": "Could not render the diagram: ", "diagram.title": "Change diagram", "diagram.risky": "⚠ has findings",
+    "diagram.title": "Change diagram", "diagram.risky": "has findings", "diagram.level": (n) => (n === 1 ? "Level 1 · base resources" : `Level ${n}`), "diagram.uses": "uses", "diagram.empty": "No resource changes in this plan.",
+    "diagram.isolated": "Changes without links to other changed resources", "diagram.truncated": "Only the first 120 resources are shown.",
+    "diagram.hint": "Dependencies are on the left, resources that use them on the right. Hover a resource to see its links; click a highlighted one to jump to its findings.",
+    "panel.selected": "Selected analysis", "panel.position": (i, n) => `${i} of ${n}`, "panel.older": "Older analysis", "panel.newer": "Newer analysis",
+    "history.hint": "Click a row to open it above",
     "finding.rule_text": "Rule text", "finding.fix": "Suggested fix", "copy": "Copy", "copied": "Copied",
     "analysis.risk": (level) => `Risk: ${level}`, "analysis.threshold": (n) => `block threshold ${n}`,
     "analysis.cost": "Monthly cost Δ", "analysis.changes": "Changes", "analysis.findings_n": "Findings",
@@ -124,10 +126,14 @@ const I18N = {
     "th.updated": "Обновлено", "th.when": "Когда", "th.risk": "Риск", "th.findings": "Находок",
     "th.resource": "Ресурс", "th.action": "Действие", "th.before": "Было", "th.after": "Стало", "th.delta": "Δ $/мес",
     "trend.title": "Тренд риск-скора", "trend.aria": "Риск-скор каждого анализа во времени", "trend.threshold": "порог блокировки",
-    "trend.hint": "Каждая точка — один анализ. Выше пунктира merge блокируется. Нажмите на точку, чтобы открыть отчёт.",
+    "trend.hint": "Каждая точка — один анализ; выше пунктира merge блокируется. Наведите для подробностей, нажмите — откроется ниже.",
     "history.title": "Анализы", "no_data": "Нет данных",
     "back.repos": "Репозитории", "back": "Назад",
-    "diagram.failed": "Не удалось отрисовать диаграмму: ", "diagram.title": "Диаграмма изменений", "diagram.risky": "⚠ есть находки",
+    "diagram.title": "Диаграмма изменений", "diagram.risky": "есть находки", "diagram.level": (n) => (n === 1 ? "Уровень 1 · базовые ресурсы" : `Уровень ${n}`), "diagram.uses": "использует", "diagram.empty": "В этом плане нет изменений ресурсов.",
+    "diagram.isolated": "Изменения без связей с другими изменёнными ресурсами", "diagram.truncated": "Показаны только первые 120 ресурсов.",
+    "diagram.hint": "Слева зависимости, справа ресурсы, которые их используют. Наведите на ресурс, чтобы увидеть связи; клик по подсвеченному откроет его находки.",
+    "panel.selected": "Выбранный анализ", "panel.position": (i, n) => `${i} из ${n}`, "panel.older": "Предыдущий анализ", "panel.newer": "Следующий анализ",
+    "history.hint": "Нажмите на строку, чтобы открыть её выше",
     "finding.rule_text": "Текст правила", "finding.fix": "Предложение исправления", "copy": "Копировать", "copied": "Скопировано",
     "analysis.risk": (level) => `Риск: ${level}`, "analysis.threshold": (n) => `порог блокировки ${n}`,
     "analysis.cost": "Δ стоимости в месяц", "analysis.changes": "Изменения", "analysis.findings_n": "Находок",
@@ -248,6 +254,7 @@ const ICONS = {
   dollar: '<line x1="12" x2="12" y1="2" y2="22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
   activity: '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
   back: '<path d="m15 18-6-6 6-6"/>',
+  forward: '<path d="m9 18 6-6-6-6"/>',
   diagram: '<rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/>',
   file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m10 13-2 2 2 2"/><path d="m14 17 2-2-2-2"/>',
   copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
@@ -282,12 +289,11 @@ function applyTheme(mode) {
 function setTheme(mode) {
   store(THEME_KEY, mode === "system" ? null : mode);
   applyTheme(mode);
-  renderChrome();
-  if (document.querySelector(".mermaid-box")) router(); // re-draw the diagram in the new palette
+  renderChrome(); // charts and the change diagram are styled with CSS tokens and follow the theme by themselves
 }
 
 window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
-  if (themeMode() === "system") { applyTheme("system"); if (document.querySelector(".mermaid-box")) router(); }
+  if (themeMode() === "system") applyTheme("system");
 });
 
 function setLang(lang) {
@@ -333,7 +339,8 @@ function installUrl() {
   return (me && me.install_url) || (CONFIG.githubAppSlug ? `https://github.com/apps/${CONFIG.githubAppSlug}/installations/new` : "");
 }
 
-const loginLink = (cls = "btn") => h("a", { class: cls, href: `${API}/auth/login` }, icon("github"), t("auth.login"));
+const loginLink = (cls = "btn") => h("a", { class: cls, href: `${API}/auth/login`, "aria-label": t("auth.login") },
+  icon("github"), h("span", { class: "label" }, t("auth.login")));
 
 async function logout() {
   try { await api("/auth/logout", { method: "POST" }); } catch { /* already gone */ }
@@ -531,95 +538,355 @@ async function viewHome() {
   h("div", { class: "card flush" }, table(["th.repo", "th.last_risk", "th.verdict", "th.cost", "th.analyses", "th.updated"], rows)));
 }
 
-// ------------------------------------------------------------------ repository
+// ------------------------------------------------------------------ repository: trend + selected analysis + history on one page
 
-function trendChart(items) {
+const analysisCache = new Map(); // analysis_id -> { meta, result }
+
+async function fetchAnalysis(id) {
+  if (!analysisCache.has(id)) analysisCache.set(id, await api(`/analysis/${encodeURIComponent(id)}`));
+  return analysisCache.get(id);
+}
+
+// Monotone cubic interpolation (Fritsch–Carlson): smooth, never overshoots 0..100.
+function monotonePath(pts) {
+  const n = pts.length;
+  if (n < 2) return "";
+  if (n === 2) return `M${pts[0][0]},${pts[0][1]}L${pts[1][0]},${pts[1][1]}`;
+  const dx = [], m = [], tg = [];
+  for (let i = 0; i < n - 1; i++) { dx[i] = pts[i + 1][0] - pts[i][0]; m[i] = (pts[i + 1][1] - pts[i][1]) / dx[i]; }
+  tg[0] = m[0]; tg[n - 1] = m[n - 2];
+  for (let i = 1; i < n - 1; i++) tg[i] = m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2;
+  for (let i = 0; i < n - 1; i++) {
+    if (m[i] === 0) { tg[i] = 0; tg[i + 1] = 0; continue; }
+    const a = tg[i] / m[i], b = tg[i + 1] / m[i], s = a * a + b * b;
+    if (s > 9) { const tau = 3 / Math.sqrt(s); tg[i] = tau * a * m[i]; tg[i + 1] = tau * b * m[i]; }
+  }
+  let d = `M${pts[0][0]},${pts[0][1]}`;
+  for (let i = 0; i < n - 1; i++) {
+    const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+    d += `C${x0 + dx[i] / 3},${y0 + tg[i] * dx[i] / 3} ${x1 - dx[i] / 3},${y1 - tg[i + 1] * dx[i] / 3} ${x1},${y1}`;
+  }
+  return d;
+}
+
+function trendChart(items, onSelect) {
   const points = [...items].reverse();
-  const W = 760, H = 240, L = 36, R = 16, T = 16, B = 28;
+  const W = 760, H = 250, L = 36, R = 18, T = 18, B = 30;
   const x = (i) => L + (points.length === 1 ? (W - L - R) / 2 : (i * (W - L - R)) / (points.length - 1));
   const y = (s) => T + (1 - Number(s) / 100) * (H - T - B);
-  const chart = svg("svg", { viewBox: `0 0 ${W} ${H}`, class: "trend", role: "img", "aria-label": t("trend.aria") },
+  const chart = svg("svg", { viewBox: `0 0 ${W} ${H}`, class: "trend", role: "group", "aria-label": t("trend.aria") },
     svg("defs", {}, svg("linearGradient", { id: "trendFill", x1: "0", x2: "0", y1: "0", y2: "1" },
       svg("stop", { offset: "0%", class: "trend-stop-a" }), svg("stop", { offset: "100%", class: "trend-stop-b" }))));
-  chart.append(svg("rect", { x: L, y: y(100), width: W - L - R, height: y(40) - y(100), class: "band" }));
+  chart.append(svg("rect", { x: L, y: y(100), width: W - L - R, height: y(40) - y(100), class: "band", rx: 6 }));
   for (const s of [0, 20, 40, 70, 100]) {
     chart.append(svg("line", { x1: L, x2: W - R, y1: y(s), y2: y(s), class: s === 40 ? "threshold" : "grid" }));
     chart.append(svg("text", { x: L - 8, y: y(s) + 4, class: "axis", "text-anchor": "end" }, String(s)));
   }
-  chart.append(svg("text", { x: W - R, y: y(40) - 6, class: "axis", "text-anchor": "end" }, t("trend.threshold")));
-  if (points.length > 1) {
-    const line = points.map((p, i) => `${x(i)},${y(p.score)}`).join(" ");
-    chart.append(svg("polygon", { points: `${x(0)},${y(0)} ${line} ${x(points.length - 1)},${y(0)}`, class: "area" }));
-    chart.append(svg("polyline", { points: line, class: "line" }));
+  chart.append(svg("text", { x: W - R - 4, y: y(40) - 7, class: "axis threshold-label", "text-anchor": "end" }, t("trend.threshold")));
+  const pts = points.map((p, i) => [x(i), y(p.score)]);
+  if (pts.length > 1) {
+    const line = monotonePath(pts);
+    chart.append(svg("path", { d: `${line}L${pts[pts.length - 1][0]},${y(0)}L${pts[0][0]},${y(0)}Z`, class: "area" }));
+    chart.append(svg("path", { d: line, class: "line" }));
   }
+  const tip = h("div", { class: "chart-tip", role: "tooltip", hidden: true });
+  const wrap = h("div", { class: "chart-wrap" }, chart, tip);
+  const showTip = (p, i) => {
+    tip.replaceChildren(
+      h("div", { class: "tip-row" }, badge(p.level, p.score), verdictPill(p.verdict)),
+      h("div", { class: "tip-meta" }, fmtDate(p.created_at), p.pr ? ` · PR #${p.pr}` : "", ` · ${p.findings_count} `, t("th.findings").toLowerCase(), ` · ${money(p.cost_delta)}`));
+    tip.hidden = false;
+    const left = (pts[i][0] / W) * 100, top = (pts[i][1] / H) * 100;
+    tip.style.left = `${Math.min(Math.max(left, 18), 82)}%`;
+    tip.style.top = `${top}%`;
+    tip.classList.toggle("below", top < 35);
+  };
   points.forEach((p, i) => {
     const label = `${p.score}/100 · ${t(`level.${p.level}`)} · ${fmtDate(p.created_at)}${p.pr ? ` · PR #${p.pr}` : ""}`;
-    chart.append(svg("a", { href: `#/analysis/${p.analysis_id}`, "aria-label": label },
-      svg("circle", { cx: x(i), cy: y(p.score), r: 6, class: `dot lvl-${p.level}` }, svg("title", {}, label))));
+    const g = svg("g", { class: "pt", tabindex: "0", role: "button", "aria-label": label, "data-id": p.analysis_id },
+      svg("circle", { cx: pts[i][0], cy: pts[i][1], r: 16, class: "hit" }),
+      svg("circle", { cx: pts[i][0], cy: pts[i][1], r: 6, class: `dot lvl-${p.level}` }));
+    g.addEventListener("mouseenter", () => showTip(p, i));
+    g.addEventListener("focus", () => showTip(p, i));
+    g.addEventListener("mouseleave", () => { tip.hidden = true; });
+    g.addEventListener("blur", () => { tip.hidden = true; });
+    g.addEventListener("click", () => onSelect(p.analysis_id));
+    g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(p.analysis_id); } });
+    chart.append(g);
   });
   if (points.length > 1) {
-    chart.append(svg("text", { x: L, y: H - 6, class: "axis" }, fmtDate(points[0].created_at)));
-    chart.append(svg("text", { x: W - R, y: H - 6, class: "axis", "text-anchor": "end" }, fmtDate(points[points.length - 1].created_at)));
+    chart.append(svg("text", { x: L, y: H - 8, class: "axis" }, fmtDate(points[0].created_at)));
+    chart.append(svg("text", { x: W - R, y: H - 8, class: "axis", "text-anchor": "end" }, fmtDate(points[points.length - 1].created_at)));
   }
-  return chart;
+  return wrap;
 }
 
-async function viewRepo(repo) {
+function historyTable(items, onSelect) {
+  const rows = items.map((it) => {
+    const tr = h("tr", { class: "selectable", tabindex: "0", "data-id": it.analysis_id, "aria-selected": "false" },
+      cell("th.when", {}, h("span", { class: "row-link" }, fmtDate(it.created_at))),
+      cell("PR", {}, it.pr ? h("span", { class: "chip" }, icon("pr", "sm"), `#${it.pr}`) : "—"),
+      cell("Commit", {}, h("code", {}, (it.sha || "").slice(0, 7) || "—")),
+      cell("th.risk", {}, scoreBar(it.score, it.level), badge(it.level, it.score)),
+      cell("th.verdict", {}, verdictPill(it.verdict)),
+      cell("th.findings", { class: "num" }, it.findings_count),
+      cell("th.cost", { class: "num" }, money(it.cost_delta)));
+    tr.addEventListener("click", () => onSelect(it.analysis_id));
+    tr.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(it.analysis_id); } });
+    return tr;
+  });
+  return table(["th.when", "PR", "Commit", "th.risk", "th.verdict", "th.findings", "th.cost"], rows);
+}
+
+async function viewRepo(repo, selectedId) {
   loading();
   const { items } = await api(`/history?repo=${encodeURIComponent(repo)}&limit=50`);
   const latest = items[0];
   const first = items[items.length - 1];
   const delta = latest && first ? latest.score - first.score : 0;
-  const rows = items.map((it) => h("tr", {},
-    cell("th.when", {}, h("a", { href: `#/analysis/${it.analysis_id}` }, fmtDate(it.created_at))),
-    cell("PR", {}, it.pr ? h("span", { class: "chip" }, icon("pr", "sm"), `#${it.pr}`) : "—"),
-    cell("Commit", {}, h("code", {}, (it.sha || "").slice(0, 7) || "—")),
-    cell("th.risk", {}, scoreBar(it.score, it.level), badge(it.level, it.score)),
-    cell("th.verdict", {}, verdictPill(it.verdict)),
-    cell("th.findings", { class: "num" }, it.findings_count),
-    cell("th.cost", { class: "num" }, money(it.cost_delta))));
+  const panel = h("section", { class: "analysis-panel", id: "analysis-panel", "aria-live": "polite" });
+
+  const select = async (id, { scroll = true, push = true } = {}) => {
+    if (!id) return;
+    const index = items.findIndex((i) => i.analysis_id === id);
+    for (const el of app.querySelectorAll("[data-id]")) {
+      const on = el.dataset.id === id;
+      el.classList.toggle("selected", on);
+      if (el.tagName === "TR") el.setAttribute("aria-selected", String(on));
+    }
+    if (push) history.pushState(null, "", `#/repo/${repo}?a=${id}`);
+    panel.replaceChildren(h("div", { class: "skeleton", style: "height:160px" }));
+    if (scroll) panel.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+    try {
+      const { meta, result } = await fetchAnalysis(id);
+      const nav = (step) => {
+        const target = items[index + step];
+        return h("button", { type: "button", class: "btn ghost sm", disabled: !target, "aria-label": t(step > 0 ? "panel.older" : "panel.newer"),
+          title: t(step > 0 ? "panel.older" : "panel.newer"), onclick: () => target && select(target.analysis_id) }, icon(step > 0 ? "back" : "forward", "sm"));
+      };
+      panel.replaceChildren(
+        h("div", { class: "panel-head" },
+          h("div", { class: "panel-title" }, h("span", { class: "panel-kicker" }, t("panel.selected")),
+            h("strong", {}, fmtDate(meta.created_at)), meta.pr ? h("span", { class: "chip" }, icon("pr", "sm"), `#${meta.pr}`) : null),
+          h("div", { class: "panel-actions" },
+            index >= 0 ? h("span", { class: "muted small" }, t("panel.position", index + 1, items.length)) : null,
+            nav(1), nav(-1))),
+        analysisView(result, meta, { embedded: true }));
+    } catch (err) {
+      panel.replaceChildren(h("p", { class: "status-line error" }, err.message));
+    }
+  };
 
   render(
     h("div", { class: "crumbs" }, h("a", { href: "#/" }, t("back.repos")), "/", h("span", {}, repo)),
     h("div", { class: "page-head" }, h("h1", { class: "mono", style: "font-size:1.5rem" }, repo),
-      h("a", { class: "btn secondary sm", href: `https://github.com/${repo}`, target: "_blank", rel: "noopener" }, icon("github", "sm"), "GitHub", icon("external", "sm"))),
+      repo.startsWith("manual/") ? null : h("a", { class: "btn secondary sm", href: `https://github.com/${repo}`, target: "_blank", rel: "noopener" },
+        icon("github", "sm"), "GitHub", icon("external", "sm"))),
     items.length ? h("div", { class: "kpis" },
       kpi(t("kpi.analyses"), "layers", items.length),
       kpi(t("kpi.latest"), "activity", `${latest.score}/100`, t(`level.${latest.level}`), latest.verdict === "block" ? "critical" : ""),
       kpi(t("kpi.blocks"), "critical", items.filter((i) => i.verdict === "block").length),
       kpi(t("kpi.change"), "activity", `${delta > 0 ? "+" : ""}${delta}`, "", delta < 0 ? "ok" : delta > 0 ? "critical" : "")) : null,
     h("div", { class: "card" }, cardTitle("activity", t("trend.title")),
-      items.length ? [trendChart(items), h("p", { class: "muted small", style: "margin-top:8px" }, t("trend.hint"))] : h("p", { class: "muted" }, t("no_data"))),
-    h("div", { style: "height:16px" }),
-    h("div", { class: "card flush" }, cardTitle("layers", t("history.title")),
-      table(["th.when", "PR", "Commit", "th.risk", "th.verdict", "th.findings", "th.cost"], rows)));
+      items.length ? [trendChart(items, (id) => select(id)), h("p", { class: "muted small", style: "margin-top:8px" }, t("trend.hint"))]
+        : h("p", { class: "muted" }, t("no_data"))),
+    items.length ? panel : null,
+    items.length ? h("div", { class: "card flush" }, cardTitle("layers", t("history.title"), h("span", { class: "muted small" }, t("history.hint"))),
+      historyTable(items, (id) => select(id))) : null);
+
+  const initial = items.some((i) => i.analysis_id === selectedId) ? selectedId : latest && latest.analysis_id;
+  await select(initial, { scroll: Boolean(selectedId), push: false });
 }
 
-// ------------------------------------------------------------------ analysis
+// ------------------------------------------------------------------ change diagram (own SVG/HTML renderer, no Mermaid)
 
-let mermaidModule = null;
-async function renderMermaid(container, code) {
-  try {
-    if (!mermaidModule) mermaidModule = (await import(MERMAID_URL)).default;
-    const dark = document.documentElement.dataset.theme === "dark";
-    // Mermaid needs literal colours; these mirror the CSS tokens of each theme.
-    const themeVariables = dark
-      ? { clusterBkg: "#151c2e", clusterBorder: "#2c3955", lineColor: "#94a0b6", titleColor: "#c3cad8", edgeLabelBackground: "#111726" }
-      : { clusterBkg: "#f3f5f9", clusterBorder: "#cbd3df", lineColor: "#5b6678", titleColor: "#334155", edgeLabelBackground: "#ffffff" };
-    mermaidModule.initialize({ startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "neutral", themeVariables,
-      fontFamily: "IBM Plex Sans, system-ui, sans-serif", flowchart: { htmlLabels: true, curve: "basis" } });
-    const { svg: markup } = await mermaidModule.render(`m${Date.now()}`, code);
-    container.innerHTML = markup; // sanitized by Mermaid (securityLevel: strict)
-  } catch (err) {
-    container.replaceChildren(h("p", { class: "muted" }, t("diagram.failed") + err.message), h("pre", {}, code));
+const NODE_W = 236, NODE_H = 68, GAP_X = 64, GAP_Y = 16, GRAPH_PAD = 16;
+const SEV_RANK = { critical: 4, high: 3, medium: 2, low: 1 };
+const ACTION_SIGN = { create: "+", update: "~", replace: "±", delete: "−" };
+
+function worstByAddress(findings) {
+  const worst = {};
+  for (const f of findings || []) {
+    if (!worst[f.address] || SEV_RANK[f.severity] > SEV_RANK[worst[f.address]]) worst[f.address] = f.severity;
   }
+  return worst;
 }
+
+// Analyses stored before the structured graph existed only have the Mermaid text: parse our own format.
+function parseLegacyMermaid(code, findings) {
+  const worst = worstByAddress(findings);
+  const unescape = (s) => s.replace(/#quot;/g, '"').replace(/#lt;/g, "<").replace(/#gt;/g, ">");
+  const nodes = [], edges = [];
+  let module = "";
+  for (const raw of (code || "").split("\n")) {
+    const line = raw.trim();
+    let m;
+    if ((m = line.match(/^subgraph \S+\["(.*)"\]$/))) { module = unescape(m[1]); continue; }
+    if (line === "end") { module = ""; continue; }
+    if ((m = line.match(/^(r\d+)\["(.*)"\]:::(\w+)$/))) {
+      const short = unescape(m[2].split("<br/>")[0]).replace(/^⚠ /, "").replace(/^[+~±−] /, "");
+      const address = module ? `${module}.${short}` : short;
+      const [type, ...name] = short.split(".");
+      nodes.push({ id: m[1], address, type, name: name.join("."), module, action: m[3], severity: worst[address] || null });
+      continue;
+    }
+    if ((m = line.match(/^(r\d+) --> (r\d+)$/))) edges.push([m[1], m[2]]);
+  }
+  return { nodes, edges };
+}
+
+function graphOf(result) {
+  const graph = result.graph && Array.isArray(result.graph.nodes) ? result.graph : parseLegacyMermaid(result.mermaid, result.findings);
+  const worst = worstByAddress(result.findings);
+  for (const n of graph.nodes) n.severity = n.severity || worst[n.address] || null;
+  return graph;
+}
+
+// Layered layout: dependencies on the left, resources that use them to the right.
+function layoutGraph(graph) {
+  const ids = new Set(graph.nodes.map((n) => n.id));
+  const deps = new Map(graph.nodes.map((n) => [n.id, []]));
+  const users = new Map(graph.nodes.map((n) => [n.id, []]));
+  for (const [a, b] of graph.edges) {
+    if (ids.has(a) && ids.has(b) && a !== b) { deps.get(a).push(b); users.get(b).push(a); }
+  }
+  const layer = new Map();
+  const depth = (id, stack = new Set()) => {
+    if (layer.has(id)) return layer.get(id);
+    if (stack.has(id)) return 0; // cycle guard
+    stack.add(id);
+    const d = deps.get(id);
+    const value = d.length ? 1 + Math.max(...d.map((x) => depth(x, stack))) : 0;
+    stack.delete(id);
+    layer.set(id, value);
+    return value;
+  };
+  graph.nodes.forEach((n) => depth(n.id));
+
+  const linked = graph.nodes.filter((n) => deps.get(n.id).length || users.get(n.id).length);
+  const isolated = graph.nodes.filter((n) => !deps.get(n.id).length && !users.get(n.id).length);
+  const buckets = [];
+  for (const n of linked) (buckets[layer.get(n.id)] = buckets[layer.get(n.id)] || []).push(n);
+  const columns = buckets.filter(Boolean);
+  const row = new Map();
+  columns.forEach((col, ci) => {
+    const bary = (n) => {
+      const d = deps.get(n.id).filter((x) => row.has(x));
+      return d.length ? d.reduce((s, x) => s + row.get(x), 0) / d.length : Number.MAX_SAFE_INTEGER;
+    };
+    col.sort(ci === 0
+      ? (a, b) => users.get(b.id).length - users.get(a.id).length || a.address.localeCompare(b.address)
+      : (a, b) => bary(a) - bary(b) || a.address.localeCompare(b.address));
+    col.forEach((n, ri) => row.set(n.id, ri));
+  });
+  const maxRows = Math.max(0, ...columns.map((c) => c.length));
+  const height = GRAPH_PAD * 2 + maxRows * NODE_H + Math.max(0, maxRows - 1) * GAP_Y;
+  const width = GRAPH_PAD * 2 + columns.length * NODE_W + Math.max(0, columns.length - 1) * GAP_X;
+  const pos = new Map();
+  columns.forEach((col, ci) => {
+    const colHeight = col.length * NODE_H + (col.length - 1) * GAP_Y;
+    const offset = (height - GRAPH_PAD * 2 - colHeight) / 2; // centre short columns
+    col.forEach((n, ri) => pos.set(n.id, { x: GRAPH_PAD + ci * (NODE_W + GAP_X), y: GRAPH_PAD + offset + ri * (NODE_H + GAP_Y) }));
+  });
+  const edges = graph.edges.filter(([a, b]) => pos.has(a) && pos.has(b) && a !== b);
+  return { linked, isolated, pos, edges, width, height, columns, deps };
+}
+
+function graphNode(n, onPick, style = "") {
+  const typeLine = n.module ? `${n.module.replace(/^module\./, "")} › ${n.type}` : n.type;
+  const label = `${n.address} · ${t(`action.${n.action}`)}${n.severity ? ` · ${t(`sev.${n.severity}`)}` : ""}`;
+  return h("button", {
+    type: "button", class: `gnode act-${n.action}${n.severity ? ` risky sev-${n.severity}` : ""}`, style,
+    title: label, "aria-label": label, "data-node": n.id, "data-address": n.address,
+    onclick: () => onPick(n),
+  },
+    h("span", { class: "gnode-top" }, h("span", { class: "gnode-type" }, typeLine),
+      h("span", { class: "gnode-act" }, `${ACTION_SIGN[n.action] || ""} ${t(`action.${n.action}`)}`)),
+    h("span", { class: "gnode-name" }, n.name || n.address),
+    n.severity ? h("span", { class: `gnode-sev lvl-${n.severity}` }, icon(n.severity, "sm"), t(`sev.${n.severity}`)) : null);
+}
+
+function changeDiagram(result, onPick) {
+  const graph = graphOf(result);
+  if (!graph.nodes.length) return h("p", { class: "muted" }, t("diagram.empty"));
+  const L = layoutGraph(graph);
+  const parts = [];
+  if (L.linked.length) {
+    const edgesSvg = svg("svg", { class: "graph-edges", width: L.width, height: L.height, viewBox: `0 0 ${L.width} ${L.height}`, "aria-hidden": "true" },
+      svg("defs", {}, svg("marker", { id: "graph-arrow", viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto" },
+        svg("path", { d: "M0,1 L9,5 L0,9 z", class: "graph-arrowhead" }))));
+    for (const [a, b] of L.edges) {
+      // b is a dependency of a: draw from the dependency (left) to the resource that uses it (right).
+      const from = L.pos.get(b), to = L.pos.get(a);
+      const x1 = from.x + NODE_W, y1 = from.y + NODE_H / 2, x2 = to.x - 2, y2 = to.y + NODE_H / 2;
+      const dx = Math.max(24, (x2 - x1) / 2);
+      edgesSvg.append(svg("path", { d: `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`, class: "graph-edge",
+        "data-a": a, "data-b": b, "marker-end": "url(#graph-arrow)" }));
+    }
+    const canvas = h("div", { class: "graph-canvas", style: `width:${L.width}px;height:${L.height}px` }, edgesSvg,
+      L.linked.map((n) => {
+        const p = L.pos.get(n.id);
+        return graphNode(n, onPick, `left:${p.x}px;top:${p.y}px;width:${NODE_W}px;height:${NODE_H}px`);
+      }));
+    const highlight = (id, on) => {
+      canvas.classList.toggle("focus", on);
+      for (const e of edgesSvg.querySelectorAll(".graph-edge")) e.classList.toggle("hl", on && (e.dataset.a === id || e.dataset.b === id));
+      for (const nodeEl of canvas.querySelectorAll(".gnode")) {
+        const related = nodeEl.dataset.node === id || L.edges.some(([a, b]) => (a === id && b === nodeEl.dataset.node) || (b === id && a === nodeEl.dataset.node));
+        nodeEl.classList.toggle("related", on && related);
+      }
+    };
+    for (const nodeEl of canvas.querySelectorAll(".gnode")) {
+      nodeEl.addEventListener("mouseenter", () => highlight(nodeEl.dataset.node, true));
+      nodeEl.addEventListener("mouseleave", () => highlight(nodeEl.dataset.node, false));
+      nodeEl.addEventListener("focus", () => highlight(nodeEl.dataset.node, true));
+      nodeEl.addEventListener("blur", () => highlight(nodeEl.dataset.node, false));
+    }
+    // Narrow screens get a stacked view: one level per row, each resource lists what it uses.
+    const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+    const stacked = h("div", { class: "graph-stacked" }, L.columns.map((col, ci) => h("div", { class: "graph-level" },
+      h("p", { class: "graph-subtitle" }, t("diagram.level", ci + 1)),
+      h("div", { class: "graph-grid" }, col.map((n) => {
+        const uses = L.deps.get(n.id).map((d) => byId.get(d)).filter(Boolean);
+        return h("div", { class: "gnode-wrap" }, graphNode(n, onPick),
+          uses.length ? h("p", { class: "gnode-uses" }, icon("back", "sm"), `${t("diagram.uses")} `,
+            uses.map((u, i) => [i ? ", " : "", h("code", {}, u.name || u.address)])) : null);
+      })))));
+
+    // Fit wide graphs into the card; below 60% the text gets unreadable, so use the stacked view.
+    const sizer = h("div", { class: "graph-sizer" }, canvas);
+    const scroller = h("div", { class: "graph-scroll" }, sizer);
+    const holder = h("div", { class: "graph-views" }, scroller, stacked);
+    const fit = () => {
+      const available = holder.clientWidth - 2;
+      if (available <= 0) return;
+      const scale = Math.min(1, available / L.width);
+      const narrow = scale < 0.6;
+      holder.classList.toggle("narrow", narrow);
+      canvas.style.transform = !narrow && scale < 1 ? `scale(${scale})` : "";
+      sizer.style.width = `${L.width * (narrow ? 1 : scale)}px`;
+      sizer.style.height = `${L.height * (narrow ? 1 : scale)}px`;
+    };
+    if (window.ResizeObserver) new ResizeObserver(fit).observe(holder);
+    requestAnimationFrame(fit);
+    parts.push(holder);
+  }
+  if (L.isolated.length) {
+    parts.push(h("div", { class: "graph-isolated" },
+      L.linked.length ? h("p", { class: "graph-subtitle" }, t("diagram.isolated")) : null,
+      h("div", { class: "graph-grid" }, L.isolated.map((n) => graphNode(n, onPick)))));
+  }
+  if (graph.truncated) parts.push(h("p", { class: "muted small" }, t("diagram.truncated")));
+  return h("div", { class: "graph" }, parts);
+}
+
+// ------------------------------------------------------------------ analysis (used embedded on the repository page and standalone)
 
 function findingCard(f) {
   const message = ftext(f, "message");
   const explanation = f.ai_explanation || message;
   const fix = f.ai_fix || f.fix;
-  return h("article", { class: `finding sev-${f.severity}`, "data-sev": f.severity },
+  return h("article", { class: `finding sev-${f.severity}`, "data-sev": f.severity, "data-address": f.address },
     h("div", { class: "finding-head" }, sevTag(f.severity), h("strong", {}, ftext(f, "title"))),
     h("div", { class: "addr" }, h("span", { class: "chip" }, h("code", {}, f.rule_id)), h("code", {}, f.address),
       f.action && f.action !== "noop" ? h("span", {}, `· ${t(`action.${f.action}`)}`) : null),
@@ -635,15 +902,17 @@ function findingsCard(findings) {
   const filters = h("div", { class: "filters", role: "group", "aria-label": t("analysis.findings") });
   const draw = () => {
     filters.replaceChildren(...["all", ...SEVERITIES.filter((s) => counts[s])].map((s) => h("button", {
-      type: "button", "aria-pressed": String(active === s), onclick: () => { active = s; draw(); },
+      type: "button", "aria-pressed": String(active === s), "data-filter": s, onclick: () => { active = s; draw(); },
     }, s === "all" ? null : icon(s, "sm"), t(`sev.${s}`), h("span", { class: "count" }, s === "all" ? findings.length : counts[s]))));
     for (const el of list.children) el.hidden = active !== "all" && el.dataset.sev !== active;
   };
   draw();
-  return h("div", { class: "card" }, cardTitle("high", t("analysis.findings"), findings.length > 1 ? filters : null), list);
+  const card = h("div", { class: "card" }, cardTitle("high", t("analysis.findings"), findings.length > 1 ? filters : null), list);
+  card.reset = () => { active = "all"; draw(); };
+  return card;
 }
 
-function renderAnalysis(result, meta = {}) {
+function analysisView(result, meta = {}, { embedded = false } = {}) {
   const c = result.changes || {};
   const sourceLabel = result.ai_source && I18N[LANG][`ai.${result.ai_source}`] ? t(`ai.${result.ai_source}`) : "";
 
@@ -651,13 +920,13 @@ function renderAnalysis(result, meta = {}) {
     h("div", { class: "score-ring", style: `--score:${result.score}`, "data-level": result.level, role: "img",
       "aria-label": `${result.score}/100` }, h("strong", {}, result.score), h("small", {}, "/ 100")),
     h("div", {},
-      h("h1", {}, t("analysis.risk", t(`level.${result.level}`))),
+      h(embedded ? "h2" : "h1", { class: "summary-title" }, t("analysis.risk", t(`level.${result.level}`))),
       h("div", { class: "summary-meta" }, verdictPill(result.verdict),
         h("span", { class: "chip" }, t("analysis.threshold", result.block_threshold)),
-        meta.repo ? h("a", { class: "chip", href: `#/repo/${meta.repo}` }, icon("repo", "sm"), meta.repo) : null,
-        meta.pr ? h("span", { class: "chip" }, icon("pr", "sm"), `#${meta.pr}`) : null,
+        !embedded && meta.repo ? h("a", { class: "chip", href: `#/repo/${meta.repo}` }, icon("repo", "sm"), meta.repo) : null,
+        !embedded && meta.pr ? h("span", { class: "chip" }, icon("pr", "sm"), `#${meta.pr}`) : null,
         meta.sha ? h("span", { class: "chip" }, h("code", {}, meta.sha.slice(0, 7))) : null,
-        h("span", { class: "chip" }, fmtDate(meta.created_at)),
+        !embedded ? h("span", { class: "chip" }, fmtDate(meta.created_at)) : null,
         meta.run_url ? h("a", { class: "chip", href: meta.run_url, target: "_blank", rel: "noopener" }, icon("github", "sm"), t("analysis.run"), icon("external", "sm")) : null),
       h("div", { class: "summary-stats" },
         h("div", {}, h("div", { class: "stat-label" }, t("analysis.cost")), h("div", { class: "stat-value" }, money(result.cost.monthly_delta))),
@@ -678,10 +947,21 @@ function renderAnalysis(result, meta = {}) {
   const findings = result.findings.length ? findingsCard(result.findings)
     : emptyState("check", t("analysis.none"), t("analysis.none_text"));
 
-  const diagram = h("div", { class: "mermaid-box" }, h("div", { class: "skeleton", style: "height:120px" }));
+  // Clicking a risky resource in the diagram jumps to its findings.
+  const pick = (node) => {
+    const target = root.querySelector(`.finding[data-address="${CSS.escape(node.address)}"]`);
+    if (!target) return;
+    if (findings.reset) findings.reset();
+    target.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+    target.classList.remove("flash");
+    void target.offsetWidth; // restart the animation
+    target.classList.add("flash");
+  };
   const diagramCard = h("div", { class: "card" }, cardTitle("diagram", t("diagram.title"),
-    h("div", { class: "legend" }, ["create", "update", "replace", "delete"].map((a) => h("span", { class: `lg ${a}` }, t(`action.${a}`))),
-      h("span", {}, t("diagram.risky")))), diagram);
+    h("div", { class: "legend" }, ["create", "update", "replace", "delete"].map((a) => h("span", { class: `lg act-${a}` }, t(`action.${a}`))),
+      h("span", { class: "lg risky" }, t("diagram.risky")))),
+    changeDiagram(result, pick),
+    h("p", { class: "muted small", style: "margin-top:10px" }, t("diagram.hint")));
 
   const costNote = (result.cost.notes && result.cost.notes[LANG]) || result.cost.note;
   const costCard = result.cost.items.length ? h("div", { class: "card flush" }, cardTitle("dollar", t("analysis.cost_title")),
@@ -691,17 +971,27 @@ function renderAnalysis(result, meta = {}) {
       cell("th.delta", { class: "num" }, (i.delta >= 0 ? "+" : "") + i.delta.toFixed(2))))),
     h("p", { class: "muted small", style: "padding:12px 24px 18px" }, costNote)) : null;
 
+  const root = h("div", { class: "stack" }, head, ai, findings, diagramCard, costCard);
+  return root;
+}
+
+function renderAnalysis(result, meta = {}) {
   render(
-    h("div", { class: "crumbs" }, h("a", { href: "#/" }, t("back.repos")), "/",
-      meta.repo ? h("a", { href: `#/repo/${meta.repo}` }, meta.repo) : null, meta.repo ? "/" : null, h("span", {}, fmtDate(meta.created_at))),
-    h("div", { class: "stack" }, head, ai, findings, diagramCard, costCard));
-  renderMermaid(diagram, result.mermaid);
+    h("div", { class: "crumbs" }, h("a", { href: "#/" }, t("back.repos")), "/", h("span", {}, fmtDate(meta.created_at))),
+    analysisView(result, meta));
 }
 
 async function viewAnalysis(id) {
   loading("detail");
-  const { meta, result } = await api(`/analysis/${encodeURIComponent(id)}`);
-  renderAnalysis(result, meta);
+  const found = await fetchAnalysis(id);
+  if (found.meta && found.meta.repo) {
+    // One page for everything: open the analysis inside its repository page.
+    history.replaceState(null, "", `#/repo/${found.meta.repo}?a=${id}`);
+    renderChrome();
+    await viewRepo(found.meta.repo, id);
+    return;
+  }
+  renderAnalysis(found.result, found.meta);
 }
 
 // ------------------------------------------------------------------ upload
@@ -730,9 +1020,8 @@ function viewUpload() {
     status.className = "status-line"; status.textContent = t("upload.running");
     try {
       const data = await api("/analyze/manual", { method: "POST", body: JSON.stringify({ label: label.value, plan, lang: LANG }) });
-      history.replaceState(null, "", `#/analysis/${data.analysis_id}`);
-      renderChrome();
-      renderAnalysis(data.result, { repo: data.repo, created_at: new Date().toISOString() });
+      analysisCache.set(data.analysis_id, { meta: { repo: data.repo, created_at: new Date().toISOString() }, result: data.result });
+      location.hash = `#/repo/${data.repo}?a=${data.analysis_id}`;
     } catch (err) {
       status.className = "status-line error"; status.textContent = err.message;
       submit.disabled = false;
@@ -862,7 +1151,7 @@ async function router() {
       await loadMe();
       await viewHome();
     } else if (section === "login-error") viewLoginError(params);
-    else if (section === "repo" && rest.length >= 2) await viewRepo(decodeURIComponent(rest.join("/")));
+    else if (section === "repo" && rest.length >= 2) await viewRepo(decodeURIComponent(rest.join("/")), params.get("a"));
     else if (section === "analysis" && rest[0]) await viewAnalysis(rest[0]);
     else if (section === "upload") viewUpload();
     else if (section === "settings") await viewSettings();

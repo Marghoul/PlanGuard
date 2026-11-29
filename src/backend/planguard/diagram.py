@@ -20,6 +20,47 @@ def _label(text: str) -> str:
     return text.replace('"', "#quot;").replace("<", "#lt;").replace(">", "#gt;")
 
 
+MAX_GRAPH_NODES = 120
+SEVERITY_RANK = {"critical": 4, "high": 3, "medium": 2, "low": 1}
+
+
+def build_graph(ctx: pp.PlanContext, findings: list[dict]) -> dict:
+    """Structured change graph for the dashboard's own SVG renderer.
+
+    nodes: {id, address, type, name, module, action, severity}
+    edges: [from_id, to_id] where `from` references `to` (to is a dependency of from).
+    """
+    changed = ctx.changed()[:MAX_GRAPH_NODES]
+    worst: dict[str, str] = {}
+    for f in findings:
+        current = worst.get(f["address"])
+        if current is None or SEVERITY_RANK[f["severity"]] > SEVERITY_RANK[current]:
+            worst[f["address"]] = f["severity"]
+
+    nodes, by_base = [], defaultdict(list)
+    for i, rc in enumerate(changed):
+        node_id = f"r{i}"
+        module = rc.get("module_address") or ""
+        nodes.append({
+            "id": node_id,
+            "address": rc["address"],
+            "type": rc.get("type", ""),
+            "name": rc.get("name", "") + (f"[{rc['index']}]" if "index" in rc else ""),
+            "module": module,
+            "action": pp.classify(rc),
+            "severity": worst.get(rc["address"]),
+        })
+        by_base[pp.base_address(rc["address"])].append(node_id)
+
+    edges = set()
+    for node, rc in zip(nodes, changed):
+        for target_base in ctx.refs.get(pp.base_address(rc["address"]), set()):
+            for dst in by_base.get(target_base, []):
+                if dst != node["id"]:
+                    edges.add((node["id"], dst))
+    return {"nodes": nodes, "edges": [list(e) for e in sorted(edges)], "truncated": len(ctx.changed()) > len(changed)}
+
+
 def build(ctx: pp.PlanContext, findings: list[dict], lang: str = i18n.DEFAULT) -> str:
     changed = ctx.changed()[:MAX_NODES]
     if not changed:

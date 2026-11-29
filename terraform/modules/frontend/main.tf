@@ -59,7 +59,7 @@ resource "aws_cloudfront_response_headers_policy" "security" {
       override = true
       content_security_policy = join("; ", [
         "default-src 'self'",
-        "script-src 'self' https://cdn.jsdelivr.net",
+        "script-src 'self'",
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         "img-src 'self' data: https://avatars.githubusercontent.com",
         "font-src 'self' data: https://fonts.gstatic.com",
