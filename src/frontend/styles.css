@@ -330,19 +330,18 @@ tbody tr:last-child td { border-bottom: 0; }
 
 /* ------------------------------------------------------------------ diagram & chart */
 
-.legend { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.legend { display: flex; gap: 4px 12px; flex-wrap: wrap; align-items: center; }
 .act-chip {
   --c: var(--muted); --c-soft: var(--bg-sunken);
-  display: inline-flex; align-items: center; gap: 7px; padding: 3px 11px 3px 3px; border-radius: 99px;
-  font-size: 12.5px; font-weight: 600; color: var(--c);
-  background: var(--c-soft); border: 1px solid color-mix(in srgb, var(--c) 30%, transparent);
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px; border-radius: 99px;
+  font-size: 12.5px; font-weight: 500; color: var(--text-2);
 }
 .act-chip .sign {
   display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
-  background: var(--c); color: var(--bg-elev); font: 700 13px/1 var(--font-mono);
+  background: var(--c-soft); color: var(--c); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent);
+  font: 700 12.5px/1 var(--font-mono);
 }
-.act-chip .sign .icon { width: 12px; height: 12px; stroke-width: 2.5; }
-.act-chip.act-create { --c: var(--act-create); --c-soft: var(--act-create-soft); }
+.act-chip .sign .icon { width: 12px; height: 12px; }.act-chip.act-create { --c: var(--act-create); --c-soft: var(--act-create-soft); }
 .act-chip.act-update { --c: var(--act-update); --c-soft: var(--act-update-soft); }
 .act-chip.act-replace { --c: var(--act-replace); --c-soft: var(--act-replace-soft); }
 .act-chip.act-delete { --c: var(--act-delete); --c-soft: var(--act-delete-soft); }
@@ -367,31 +366,29 @@ tbody tr:last-child td { border-bottom: 0; }
 .graph-canvas.focus .gnode:not(.related) { opacity: .45; }
 
 .gnode {
-  --c: var(--border-strong); --c-soft: var(--bg-elev);
-  position: absolute; display: flex; flex-direction: column; justify-content: center; gap: 3px;
-  padding: 8px 12px 8px 16px; margin: 0; text-align: left; font: inherit; color: var(--text); cursor: pointer;
+  --c: var(--muted); --c-soft: var(--bg-sunken);
+  position: absolute; display: flex; align-items: center; gap: 10px;
+  padding: 0 12px 0 10px; margin: 0; text-align: left; font: inherit; color: var(--text); cursor: pointer;
   background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius);
-  box-shadow: var(--shadow-sm); overflow: hidden;
+  box-shadow: var(--shadow-sm);
   transition: transform var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
 }
-.gnode::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--c); }
-.gnode:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-color: var(--c); }
+.gnode:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-color: color-mix(in srgb, var(--brand) 45%, var(--border)); }
 .gnode.act-create { --c: var(--act-create); --c-soft: var(--act-create-soft); }
 .gnode.act-update { --c: var(--act-update); --c-soft: var(--act-update-soft); }
 .gnode.act-replace { --c: var(--act-replace); --c-soft: var(--act-replace-soft); }
-.gnode.act-delete { --c: var(--act-delete); --c-soft: var(--act-delete-soft); background: linear-gradient(90deg, var(--act-delete-soft), var(--bg-elev) 60%); }
-.gnode.risky { border-color: color-mix(in srgb, var(--sev-c, var(--sev-critical)) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--sev-c, var(--sev-critical)) 18%, transparent); }
-.gnode.sev-critical { --sev-c: var(--sev-critical); }
-.gnode.sev-high { --sev-c: var(--sev-high); }
-.gnode.sev-medium { --sev-c: var(--sev-medium); }
-.gnode.sev-low { --sev-c: var(--sev-low); }
-.gnode-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
-.gnode-type { font: 500 11px/1.3 var(--font-mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.gnode-act { flex: none; font: 600 10.5px/1 var(--font-sans); padding: 3px 8px; border-radius: 99px; color: var(--c); background: var(--c-soft); border: 1px solid color-mix(in srgb, var(--c) 30%, transparent); }
-.gnode-name { font: 600 13.5px/1.3 var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gnode-sev { position: absolute; right: 8px; bottom: 7px; display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 700; padding: 2px 6px; border-radius: 99px; text-transform: uppercase; letter-spacing: .03em; }
-.gnode-sev .icon { width: 12px; height: 12px; }
-.graph-grid .gnode, .graph-isolated .gnode { position: relative; min-height: 68px; width: 100%; }
+.gnode.act-delete { --c: var(--act-delete); --c-soft: var(--act-delete-soft); }
+.gnode-sign {
+  flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--c-soft); color: var(--c); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent);
+  font: 700 14px/1 var(--font-mono);
+}
+.gnode-text { display: grid; min-width: 0; flex: 1; }
+.gnode-type { font: 500 11px/1.35 var(--font-mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gnode-name { font: 600 13.5px/1.35 var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gnode.act-delete .gnode-name { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--act-delete) 70%, transparent); }
+.gnode-risk { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; }
+.gnode-risk .icon { width: 14px; height: 14px; }.graph-grid .gnode, .graph-isolated .gnode { position: relative; min-height: 54px; width: 100%; }
 .graph-views .graph-stacked { display: none; }
 .graph-views.narrow .graph-scroll { display: none; }
 .graph-views.narrow .graph-stacked { display: grid; gap: var(--space-4); }
@@ -399,7 +396,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .gnode-uses { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-top: 6px; font-size: 12px; color: var(--muted); }
 .gnode-uses code { font-size: 11.5px; }
 .graph-subtitle { font-size: 12.5px; color: var(--muted); margin-bottom: 8px; }
-.graph-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); }
+.graph-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
 
 .finding.flash { animation: flash 1.6s var(--ease); }
 @keyframes flash { 0%, 40% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 45%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }

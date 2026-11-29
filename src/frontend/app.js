@@ -700,7 +700,7 @@ async function viewRepo(repo, selectedId) {
 
 // ------------------------------------------------------------------ change diagram (own SVG/HTML renderer, no Mermaid)
 
-const NODE_W = 236, NODE_H = 68, GAP_X = 64, GAP_Y = 16, GRAPH_PAD = 16;
+const NODE_W = 220, NODE_H = 54, GAP_X = 60, GAP_Y = 14, GRAPH_PAD = 18;
 const SEV_RANK = { critical: 4, high: 3, medium: 2, low: 1 };
 const ACTION_SIGN = { create: "+", update: "~", replace: "±", delete: "−" };
 
@@ -795,15 +795,15 @@ function layoutGraph(graph) {
 function graphNode(n, onPick, style = "") {
   const typeLine = n.module ? `${n.module.replace(/^module\./, "")} › ${n.type}` : n.type;
   const label = `${n.address} · ${t(`action.${n.action}`)}${n.severity ? ` · ${t(`sev.${n.severity}`)}` : ""}`;
+  // One signal per fact: the sign circle is the action, the small icon is the risk; words live in the tooltip.
   return h("button", {
     type: "button", class: `gnode act-${n.action}${n.severity ? ` risky sev-${n.severity}` : ""}`, style,
     title: label, "aria-label": label, "data-node": n.id, "data-address": n.address,
     onclick: () => onPick(n),
   },
-    h("span", { class: "gnode-top" }, h("span", { class: "gnode-type" }, typeLine),
-      h("span", { class: "gnode-act" }, `${ACTION_SIGN[n.action] || ""} ${t(`action.${n.action}`)}`)),
-    h("span", { class: "gnode-name" }, n.name || n.address),
-    n.severity ? h("span", { class: `gnode-sev lvl-${n.severity}` }, icon(n.severity, "sm"), t(`sev.${n.severity}`)) : null);
+    h("span", { class: "gnode-sign", "aria-hidden": "true" }, ACTION_SIGN[n.action] || "•"),
+    h("span", { class: "gnode-text" }, h("span", { class: "gnode-type" }, typeLine), h("span", { class: "gnode-name" }, n.name || n.address)),
+    n.severity ? h("span", { class: `gnode-risk lvl-${n.severity}`, "aria-hidden": "true" }, icon(n.severity, "sm")) : null);
 }
 
 function changeDiagram(result, onPick) {
