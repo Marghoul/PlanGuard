@@ -330,21 +330,29 @@ tbody tr:last-child td { border-bottom: 0; }
 
 /* ------------------------------------------------------------------ diagram & chart */
 
-.legend { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; font-size: 12.5px; color: var(--muted); }
-.lg { display: inline-flex; align-items: center; gap: 6px; }
-.lg::before { content: ""; width: 12px; height: 12px; border-radius: 4px; border: 2px solid var(--c); background: var(--c-soft); }
-.lg.act-create { --c: var(--act-create); --c-soft: var(--act-create-soft); }
-.lg.act-update { --c: var(--act-update); --c-soft: var(--act-update-soft); }
-.lg.act-replace { --c: var(--act-replace); --c-soft: var(--act-replace-soft); }
-.lg.act-delete { --c: var(--act-delete); --c-soft: var(--act-delete-soft); }
-.lg.risky::before { border-color: var(--sev-critical); background: var(--bg-elev); box-shadow: 0 0 0 2px color-mix(in srgb, var(--sev-critical) 25%, transparent); }
-
+.legend { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.act-chip {
+  --c: var(--muted); --c-soft: var(--bg-sunken);
+  display: inline-flex; align-items: center; gap: 7px; padding: 3px 11px 3px 3px; border-radius: 99px;
+  font-size: 12.5px; font-weight: 600; color: var(--c);
+  background: var(--c-soft); border: 1px solid color-mix(in srgb, var(--c) 30%, transparent);
+}
+.act-chip .sign {
+  display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--c); color: var(--bg-elev); font: 700 13px/1 var(--font-mono);
+}
+.act-chip .sign .icon { width: 12px; height: 12px; stroke-width: 2.5; }
+.act-chip.act-create { --c: var(--act-create); --c-soft: var(--act-create-soft); }
+.act-chip.act-update { --c: var(--act-update); --c-soft: var(--act-update-soft); }
+.act-chip.act-replace { --c: var(--act-replace); --c-soft: var(--act-replace-soft); }
+.act-chip.act-delete { --c: var(--act-delete); --c-soft: var(--act-delete-soft); }
+.act-chip.risky { --c: var(--sev-critical); --c-soft: var(--sev-critical-soft); }
 /* change diagram: HTML node cards + SVG edges */
 .graph { display: grid; gap: var(--space-4); min-width: 0; }
 /* Grid items default to min-width:auto and would grow to fit wide content (graphs, code). */
 .stack > *, .graph > *, .grid-2 > * { min-width: 0; }
 .graph-scroll {
-  overflow-x: auto; border-radius: var(--radius); border: 1px solid var(--border);
+  overflow-x: auto; overflow-y: hidden; border-radius: var(--radius); border: 1px solid var(--border);
   background:
     radial-gradient(circle, color-mix(in srgb, var(--border-strong) 55%, transparent) 1px, transparent 1.2px) 0 0 / 18px 18px,
     var(--bg-sunken);
@@ -379,7 +387,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .gnode.sev-low { --sev-c: var(--sev-low); }
 .gnode-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .gnode-type { font: 500 11px/1.3 var(--font-mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.gnode-act { flex: none; font: 600 10.5px/1 var(--font-sans); padding: 3px 7px; border-radius: 99px; color: var(--c); background: var(--c-soft); border: 1px solid color-mix(in srgb, var(--c) 35%, transparent); text-transform: lowercase; }
+.gnode-act { flex: none; font: 600 10.5px/1 var(--font-sans); padding: 3px 8px; border-radius: 99px; color: var(--c); background: var(--c-soft); border: 1px solid color-mix(in srgb, var(--c) 30%, transparent); }
 .gnode-name { font: 600 13.5px/1.3 var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gnode-sev { position: absolute; right: 8px; bottom: 7px; display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 700; padding: 2px 6px; border-radius: 99px; text-transform: uppercase; letter-spacing: .03em; }
 .gnode-sev .icon { width: 12px; height: 12px; }

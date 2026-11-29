@@ -10,7 +10,11 @@ locals {
     png  = "image/png"
     ico  = "image/x-icon"
   }
-  site_files = { for f in fileset(var.site_dir, "**") : f => f if f != "config.js" }
+  site_files = { for f in fileset(var.site_dir, "**") : f => f if !contains(["config.js", "index.html"], f) }
+
+  # Cache busting: index.html is never cached and references assets as ?v=<hash of all assets>,
+  # so every deploy is picked up immediately even though the assets themselves are cached.
+  asset_version = substr(md5(join("", [for f in sort(keys(local.site_files)) : filemd5("${var.site_dir}/${f}")])), 0, 10)
 }
 
 resource "aws_s3_bucket" "site" {
@@ -90,9 +94,32 @@ resource "aws_cloudfront_response_headers_policy" "security" {
 
 data "aws_region" "current" {}
 
-# AWS managed cache policy "CachingOptimized".
-data "aws_cloudfront_cache_policy" "optimized" {
-  name = "Managed-CachingOptimized"
+# Like Managed-CachingOptimized, but the asset version (?v=) is part of the cache key,
+# so a new deploy never needs a manual CloudFront invalidation.
+resource "aws_cloudfront_cache_policy" "versioned" {
+  name        = "${var.name_prefix}-versioned-assets"
+  comment     = "Static dashboard: cache key includes ?v=<asset hash>"
+  min_ttl     = 0
+  default_ttl = 86400
+  max_ttl     = 31536000
+
+  parameters_in_cache_key_and_forwarded_to_origin {
+    enable_accept_encoding_gzip   = true
+    enable_accept_encoding_brotli = true
+
+    cookies_config {
+      cookie_behavior = "none"
+    }
+    headers_config {
+      header_behavior = "none"
+    }
+    query_strings_config {
+      query_string_behavior = "whitelist"
+      query_strings {
+        items = ["v"]
+      }
+    }
+  }
 }
 
 resource "aws_cloudfront_distribution" "site" {
@@ -114,7 +141,7 @@ resource "aws_cloudfront_distribution" "site" {
     allowed_methods            = ["GET", "HEAD"]
     cached_methods             = ["GET", "HEAD"]
     compress                   = true
-    cache_policy_id            = data.aws_cloudfront_cache_policy.optimized.id
+    cache_policy_id            = aws_cloudfront_cache_policy.versioned.id
     response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
   }
 
@@ -171,12 +198,21 @@ resource "aws_s3_bucket_policy" "site" {
 resource "aws_s3_object" "site" {
   for_each = local.site_files
 
+  bucket       = aws_s3_bucket.site.id
+  key          = each.value
+  source       = "${var.site_dir}/${each.value}"
+  etag         = filemd5("${var.site_dir}/${each.value}")
+  content_type = lookup(local.content_types, reverse(split(".", each.value))[0], "application/octet-stream")
+  # Versioned assets (?v=<hash> in index.html) can be cached for a year; the rest briefly.
+  cache_control = contains(["app.js", "styles.css", "theme-init.js"], each.value) ? "public, max-age=31536000, immutable" : "public, max-age=300"
+}
+
+resource "aws_s3_object" "index" {
   bucket        = aws_s3_bucket.site.id
-  key           = each.value
-  source        = "${var.site_dir}/${each.value}"
-  etag          = filemd5("${var.site_dir}/${each.value}")
-  content_type  = lookup(local.content_types, reverse(split(".", each.value))[0], "application/octet-stream")
-  cache_control = endswith(each.value, ".html") ? "no-cache" : "public, max-age=300"
+  key           = "index.html"
+  content       = replace(file("${var.site_dir}/index.html"), "__VERSION__", local.asset_version)
+  content_type  = local.content_types.html
+  cache_control = "no-cache"
 }
 
 # Runtime config generated from Terraform outputs (API URL), never cached.

@@ -45,7 +45,7 @@ const I18N = {
     "trend.hint": "Each dot is one analysis; above the dashed line the merge is blocked. Hover for details, click to open it below.",
     "history.title": "Analyses", "no_data": "No data",
     "back.repos": "Repositories", "back": "Back",
-    "diagram.title": "Change diagram", "diagram.risky": "has findings", "diagram.level": (n) => (n === 1 ? "Level 1 · base resources" : `Level ${n}`), "diagram.uses": "uses", "diagram.empty": "No resource changes in this plan.",
+    "diagram.title": "Change map", "diagram.risky": "has findings", "diagram.legend": "Legend", "diagram.level": (n) => (n === 1 ? "Level 1 · base resources" : `Level ${n}`), "diagram.uses": "uses", "diagram.empty": "No resource changes in this plan.",
     "diagram.isolated": "Changes without links to other changed resources", "diagram.truncated": "Only the first 120 resources are shown.",
     "diagram.hint": "Dependencies are on the left, resources that use them on the right. Hover a resource to see its links; click a highlighted one to jump to its findings.",
     "panel.selected": "Selected analysis", "panel.position": (i, n) => `${i} of ${n}`, "panel.older": "Older analysis", "panel.newer": "Newer analysis",
@@ -129,7 +129,7 @@ const I18N = {
     "trend.hint": "Каждая точка — один анализ; выше пунктира merge блокируется. Наведите для подробностей, нажмите — откроется ниже.",
     "history.title": "Анализы", "no_data": "Нет данных",
     "back.repos": "Репозитории", "back": "Назад",
-    "diagram.title": "Диаграмма изменений", "diagram.risky": "есть находки", "diagram.level": (n) => (n === 1 ? "Уровень 1 · базовые ресурсы" : `Уровень ${n}`), "diagram.uses": "использует", "diagram.empty": "В этом плане нет изменений ресурсов.",
+    "diagram.title": "Карта изменений", "diagram.risky": "есть находки", "diagram.legend": "Легенда", "diagram.level": (n) => (n === 1 ? "Уровень 1 · базовые ресурсы" : `Уровень ${n}`), "diagram.uses": "использует", "diagram.empty": "В этом плане нет изменений ресурсов.",
     "diagram.isolated": "Изменения без связей с другими изменёнными ресурсами", "diagram.truncated": "Показаны только первые 120 ресурсов.",
     "diagram.hint": "Слева зависимости, справа ресурсы, которые их используют. Наведите на ресурс, чтобы увидеть связи; клик по подсвеченному откроет его находки.",
     "panel.selected": "Выбранный анализ", "panel.position": (i, n) => `${i} из ${n}`, "panel.older": "Предыдущий анализ", "panel.newer": "Следующий анализ",
@@ -858,14 +858,15 @@ function changeDiagram(result, onPick) {
     const scroller = h("div", { class: "graph-scroll" }, sizer);
     const holder = h("div", { class: "graph-views" }, scroller, stacked);
     const fit = () => {
-      const available = holder.clientWidth - 2;
+      const available = holder.clientWidth - 6; // border + rounding headroom, so no scrollbar flickers in
       if (available <= 0) return;
       const scale = Math.min(1, available / L.width);
       const narrow = scale < 0.6;
       holder.classList.toggle("narrow", narrow);
       canvas.style.transform = !narrow && scale < 1 ? `scale(${scale})` : "";
-      sizer.style.width = `${L.width * (narrow ? 1 : scale)}px`;
-      sizer.style.height = `${L.height * (narrow ? 1 : scale)}px`;
+      scroller.style.overflowX = !narrow && scale < 1 ? "hidden" : "auto"; // scaled graph fits: nothing to scroll
+      sizer.style.width = `${Math.floor(L.width * (narrow ? 1 : scale))}px`;
+      sizer.style.height = `${Math.ceil(L.height * (narrow ? 1 : scale))}px`;
     };
     if (window.ResizeObserver) new ResizeObserver(fit).observe(holder);
     requestAnimationFrame(fit);
@@ -958,8 +959,10 @@ function analysisView(result, meta = {}, { embedded = false } = {}) {
     target.classList.add("flash");
   };
   const diagramCard = h("div", { class: "card" }, cardTitle("diagram", t("diagram.title"),
-    h("div", { class: "legend" }, ["create", "update", "replace", "delete"].map((a) => h("span", { class: `lg act-${a}` }, t(`action.${a}`))),
-      h("span", { class: "lg risky" }, t("diagram.risky")))),
+    h("div", { class: "legend", role: "list", "aria-label": t("diagram.legend") },
+      ["create", "update", "replace", "delete"].map((a) => h("span", { class: `act-chip act-${a}`, role: "listitem" },
+        h("span", { class: "sign", "aria-hidden": "true" }, ACTION_SIGN[a]), t(`action.${a}`))),
+      h("span", { class: "act-chip risky", role: "listitem" }, h("span", { class: "sign", "aria-hidden": "true" }, icon("high", "sm")), t("diagram.risky")))),
     changeDiagram(result, pick),
     h("p", { class: "muted small", style: "margin-top:10px" }, t("diagram.hint")));
 
