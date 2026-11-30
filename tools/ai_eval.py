@@ -20,6 +20,7 @@ The model never decides the verdict; this measures only the quality of the expla
 from __future__ import annotations
 
 import csv
+import io
 import json
 import os
 import sys
@@ -118,9 +119,21 @@ def collect(lang: str) -> None:
     print(f"\nSaved {OUT}. Two reviewers now fill reviewer_1 and reviewer_2 with 0, 1 or 2.")
 
 
+def read_rows(path: str | None = None) -> list[dict]:
+    """Read the scored CSV whether Excel saved it with ',' or ';' (Russian/Kazakh regional settings)."""
+    with open(path or OUT, encoding="utf-8-sig", newline="") as fh:
+        text = fh.read()
+    first = text.partition("\n")[0]
+    delimiter = ";" if first.count(";") > first.count(",") else ","
+    rows = list(csv.DictReader(io.StringIO(text), delimiter=delimiter))
+    for r in rows:
+        for k in ("reviewer_1", "reviewer_2"):
+            r[k] = (r.get(k) or "").strip()
+    return rows
+
+
 def score() -> None:
-    with open(OUT, encoding="utf-8-sig") as fh:
-        rows = list(csv.DictReader(fh))
+    rows = read_rows()
     pairs = [(int(r["reviewer_1"]), int(r["reviewer_2"])) for r in rows
              if r["reviewer_1"].strip() in "012" and r["reviewer_2"].strip() in "012"
              and r["reviewer_1"].strip() and r["reviewer_2"].strip()]
@@ -140,11 +153,96 @@ def score() -> None:
     print(f"deterministic rules found every expected risk in {rules_ok:.0%} of scenarios")
 
 
+XLSX = os.path.join(ROOT, "docs", "eval", "ai_eval_scoring.xlsx")
+
+
+def to_xlsx() -> None:
+    """Write a reviewer-friendly Excel sheet (one row per scenario, wrapped text, 0/1/2 drop-downs)."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.worksheet.datavalidation import DataValidation
+
+    rows = read_rows()
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Scoring"
+    head = ["id", "scenario", "found_rules", "ai_model", "ai_summary", "ai_explanations", "ai_fixes",
+            "reviewer_1", "reviewer_2", "comment"]
+    widths = [5, 26, 14, 16, 45, 55, 55, 12, 12, 30]
+    ws.append(head)
+    for r in rows:
+        ws.append([int(r["id"]), r["scenario"], r["found_rules"], r["ai_model"], r["ai_summary"],
+                   r["ai_explanations"], r["ai_fixes"],
+                   int(r["reviewer_1"]) if r["reviewer_1"] in ("0", "1", "2") else None,
+                   int(r["reviewer_2"]) if r["reviewer_2"] in ("0", "1", "2") else None, r.get("comment", "")])
+    violet = PatternFill("solid", fgColor="6D28D9")
+    score_fill = PatternFill("solid", fgColor="FFF59D")
+    for i, w in enumerate(widths, 1):
+        ws.column_dimensions[ws.cell(1, i).column_letter].width = w
+        c = ws.cell(1, i)
+        c.font, c.fill = Font(bold=True, color="FFFFFF"), violet
+        c.alignment = Alignment(vertical="center", wrap_text=True)
+    for row in ws.iter_rows(min_row=2):
+        for c in row:
+            c.alignment = Alignment(vertical="top", wrap_text=True)
+        row[7].fill = row[8].fill = score_fill
+        row[7].alignment = row[8].alignment = Alignment(horizontal="center", vertical="top")
+    dv = DataValidation(type="whole", operator="between", formula1="0", formula2="2", allow_blank=True,
+                        showErrorMessage=True, errorTitle="0, 1 or 2", error="Score must be 0, 1 or 2")
+    ws.add_data_validation(dv)
+    dv.add(f"H2:I{len(rows) + 1}")
+    ws.freeze_panes = "C2"
+    ws.auto_filter.ref = f"A1:J{len(rows) + 1}"
+    help_ws = wb.create_sheet("How to score")
+    for line in [
+        "Two reviewers score independently: reviewer_1 (Arslan) and reviewer_2 (Erasyl). Do not look at each other's column.",
+        "Only fill the yellow columns reviewer_1 / reviewer_2 (and comment if you want). Do not change other cells.",
+        "2 = the explanation correctly describes the real risk AND the fix is working HCL that removes it",
+        "1 = partly correct: vague, incomplete, or the fix needs changes",
+        "0 = wrong, misleading, or no answer (ai_model = '—' means Gemini did not answer -> 0)",
+        "Save as .xlsx (Ctrl+S), then: python tools/ai_eval.py import  ->  python docs/report/build_report.py",
+    ]:
+        help_ws.append([line])
+    help_ws.column_dimensions["A"].width = 120
+    wb.save(XLSX)
+    print(f"Saved {XLSX}")
+
+
+def from_xlsx() -> None:
+    """Copy reviewer scores from the Excel sheet back into ai_eval.csv (the file the report reads)."""
+    from openpyxl import load_workbook
+
+    ws = load_workbook(XLSX, data_only=True)["Scoring"]
+    head = [c.value for c in ws[1]]
+    got = {}
+    for row in ws.iter_rows(min_row=2, values_only=True):
+        rec = dict(zip(head, row))
+        if rec.get("id") is None:
+            continue
+        def norm(v):
+            return "" if v is None else str(int(v)) if isinstance(v, (int, float)) else str(v).strip()
+        got[str(int(rec["id"]))] = (norm(rec["reviewer_1"]), norm(rec["reviewer_2"]), rec.get("comment") or "")
+    rows = read_rows()
+    for r in rows:
+        if r["id"] in got:
+            r["reviewer_1"], r["reviewer_2"], r["comment"] = got[r["id"]]
+    with open(OUT, "w", newline="", encoding="utf-8-sig") as fh:
+        writer = csv.DictWriter(fh, FIELDS)
+        writer.writeheader()
+        writer.writerows({k: r.get(k, "") for k in FIELDS} for r in rows)
+    done = sum(1 for r in rows if r["reviewer_1"] in ("0", "1", "2") and r["reviewer_2"] in ("0", "1", "2"))
+    print(f"Imported scores into {OUT}: {done} of {len(rows)} rows scored by both reviewers.")
+
+
 if __name__ == "__main__":
     command = sys.argv[1] if len(sys.argv) > 1 else ""
     if command == "collect":
         collect(sys.argv[2] if len(sys.argv) > 2 else "ru")
     elif command == "score":
         score()
+    elif command == "xlsx":
+        to_xlsx()
+    elif command == "import":
+        from_xlsx()
     else:
         print(__doc__)
