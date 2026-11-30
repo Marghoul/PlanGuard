@@ -1,0 +1,78 @@
+# Latency benchmark of the main request (report, chapter 8).
+# Sends N signed POST /analyze requests through the real path: GitHub OIDC token ->
+# API Gateway -> Lambda -> OIDC verification -> GitHub App lookup -> rules -> AI budget.
+# dry_run=true: nothing is stored and nothing is written to GitHub, so the history and
+# trend chart are not polluted. Gemini is called at most once (later requests hit the cache).
+name: PlanGuard benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      requests:
+        description: Number of requests (>= 50 for the report)
+        default: "60"
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: demo
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.5"
+          terraform_wrapper: false
+
+      - name: terraform plan (demo, mock credentials)
+        run: |
+          terraform init -input=false
+          terraform plan -input=false -refresh=false -out=tfplan
+          terraform show -json tfplan > plan.json
+
+      - name: Send requests
+        env:
+          API: ${{ vars.PLANGUARD_API_URL }}
+          N: ${{ inputs.requests }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          jq -c -n --arg sha "$SHA" --slurpfile plan plan.json \
+            '{sha: $sha, workdir: "demo (benchmark)", dry_run: true, plan: $plan[0]}' > body.json
+          echo "request,http_code,seconds" > timings.csv
+          for i in $(seq 1 "$N"); do
+            # a fresh OIDC token every 20 requests (tokens are short-lived)
+            if [ $(( (i - 1) % 20 )) -eq 0 ]; then
+              oidc="$(curl -sS --fail -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+                "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=planguard" | jq -r .value)"
+              echo "::add-mask::$oidc"
+            fi
+            r="$(curl -sS -o resp.json -w '%{http_code},%{time_total}' -X POST "${API%/}/analyze" \
+              -H 'Content-Type: application/json' -H "Authorization: Bearer $oidc" --data-binary @body.json)"
+            echo "$i,$r" >> timings.csv
+          done
+
+      - name: p50 / p95
+        run: |
+          python3 - <<'EOF' | tee -a "$GITHUB_STEP_SUMMARY"
+          import csv, statistics
+          rows = list(csv.DictReader(open("timings.csv")))
+          ok = sorted(float(r["seconds"]) * 1000 for r in rows if r["http_code"] == "200")
+          q = lambda p: ok[min(len(ok) - 1, max(0, round(p / 100 * len(ok)) - 1))]
+          print("### PlanGuard POST /analyze latency (curl time_total, GitHub-hosted runner)")
+          print(f"- requests: {len(rows)}, HTTP 200: {len(ok)}")
+          if ok:
+              print(f"- p50: {statistics.median(ok):.0f} ms, p95: {q(95):.0f} ms, min: {ok[0]:.0f} ms, max: {ok[-1]:.0f} ms")
+              print(f"- first request (cold start / Gemini): {float(rows[0]['seconds']) * 1000:.0f} ms")
+          EOF
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: planguard-bench-timings
+          path: demo/timings.csv

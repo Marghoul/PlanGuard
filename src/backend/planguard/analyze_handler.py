@@ -144,6 +144,13 @@ def handler(event, _context):
     meta["created_at"] = store.utc_now()
     link = f"{dashboard}/#/analysis/{meta['analysis_id']}" if dashboard else ""
 
+    # Benchmark mode: the full authenticated path (OIDC, App lookup, rules, AI budget and cache)
+    # runs, but nothing is stored and nothing is written to GitHub, so load tests do not
+    # pollute the history, the trend chart or pull requests.
+    dry_run = payload.get("dry_run") is True and meta["source"] == "github"
+    if dry_run:
+        gh, link = None, ""
+
     if gh and meta.get("sha"):
         safe_call(gh.set_status, meta["repo"], meta["sha"], "pending", i18n.t("status_pending", lang), link)
 
@@ -168,8 +175,9 @@ def handler(event, _context):
     )
     ai.merge(analysis, ai_result, ai_source)
 
-    store.save_plan(config.env("PLANS_BUCKET"), meta["repo"], meta["analysis_id"], plan)
-    store.save_analysis(table, meta, analysis, config.env_int("RETENTION_DAYS", 180), private, installation_id)
+    if not dry_run:
+        store.save_plan(config.env("PLANS_BUCKET"), meta["repo"], meta["analysis_id"], plan)
+        store.save_analysis(table, meta, analysis, config.env_int("RETENTION_DAYS", 180), private, installation_id)
 
     github_result = {}
     if gh:
@@ -190,7 +198,7 @@ def handler(event, _context):
         "level": analysis["level"], "verdict": analysis["verdict"],
         "monthly_cost_delta": analysis["cost"]["monthly_delta"],
         "findings": len(analysis["findings"]), "headline": report.headline(analysis),
-        "ai_source": ai_source, "github": github_result,
+        "ai_source": ai_source, "github": github_result, "dry_run": dry_run,
     }
     if meta["source"] == "manual":
         response["result"] = analysis
