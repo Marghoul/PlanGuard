@@ -144,7 +144,7 @@ docs/                       architecture, setup, operations, rules, demo script
 ## Cost
 
 Everything fits into the free tier: a month of the dev environment cost **$0.00**
-(AWS Budgets, forecast $0.006; budget alert at $1). No NAT Gateway, no interface endpoints, DynamoDB in
+(AWS Budgets, forecast $0.003; budget alert at $1). No NAT Gateway, no interface endpoints, DynamoDB in
 PROVISIONED 5/5 mode. Details: [docs/operations.md](docs/operations.md).
 
 ## Documentation
