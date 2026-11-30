@@ -1,0 +1,292 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>PlanGuard — AI answers to score</title>
+<style>body{font:15px/1.45 Calibri,Segoe UI,Arial,sans-serif;max-width:960px;margin:0 auto;padding:16px;color:#1f2937;background:#fff}
+h1{color:#1e1638;border-bottom:3px solid #6d28d9;padding-bottom:6px}.rules{background:#f5f3ff;border-left:4px solid #8b5cf6;padding:8px 14px}
+.card{border:1px solid #ddd6fe;border-radius:10px;padding:10px 16px;margin:14px 0;page-break-inside:avoid}.card.none{border-color:#fca5a5;background:#fef2f2}
+h2{font-size:18px;margin:4px 0;color:#6d28d9}h3{font-size:14px;margin:10px 0 2px;color:#1e1638}.meta{color:#6b7280;margin:0}
+pre{background:#1e1638;color:#ede9fe;padding:8px 10px;border-radius:6px;white-space:pre-wrap;font-size:13px}.warn{color:#b91c1c;font-weight:bold}
+.score{font-weight:bold;color:#1e1638}</style></head><body>
+<h1>PlanGuard — 25 Gemini answers to score</h1>
+<div class="rules"><p><b>Two reviewers score independently, 0–2:</b></p><ul>
+<li><b>2</b> — the explanation correctly describes the real risk AND the fix is working HCL that removes it</li>
+<li><b>1</b> — partly correct: vague, incomplete, or the fix needs changes</li>
+<li><b>0</b> — wrong, misleading, or no answer</li></ul>
+<p>Reply format: <code>R1: 2,2,1,…(25 numbers)</code> and <code>R2: …</code>. Example addresses like 192.0.2.0/24 or 10.0.0.0/16 in a fix are placeholders — that is fine.</p></div>
+<section class="card"><h2>1. SSH open to the world</h2>
+<p class="meta">Rules found: <b>SEC-001</b> · score 40 · model: gemini-flash-lite-latest</p>
+
+<h3>Summary</h3><p>This pull request creates a new security group that allows unrestricted SSH access from the entire internet. This is dangerous because it exposes your infrastructure to continuous automated brute-force attacks and potential compromise. It is not safe to apply without restricting the source IP address.</p>
+<h3>Explanations</h3><ul><li><b>SEC-001</b>: Opening port 22 to the entire internet allows malicious actors to attempt unauthorized access to your servers. A successful breach could lead to complete data loss or service disruption.</li></ul>
+<h3>Fix (HCL)</h3><pre>resource &quot;aws_security_group&quot; &quot;web&quot; {
+  ingress {
+    from_port   = 22
+    to_port     = 22
+    protocol    = &quot;tcp&quot;
+    cidr_blocks = [&quot;192.0.2.0/24&quot;]
+  }
+}</pre>
+<p class="score">Reviewer 1: ___ &nbsp;&nbsp; Reviewer 2: ___</p></section><section class="card"><h2>2. RDP open to the world</h2>
+<p class="meta">Rules found: <b>SEC-001</b> · score 40 · model: gemini-flash-lite-latest</p>
+
+<h3>Summary</h3><p>This pull request creates a new security group that exposes the Remote Desktop port to the entire internet, which creates a critical vulnerability to automated attacks. Applying this change without restriction puts your infrastructure at risk of unauthorized access and compromise.</p>
+<h3>Explanations</h3><ul><li><b>SEC-001</b>: Opening port 3389 to the entire internet allows malicious automated bots to constantly scan and brute-force your Windows machines. This could lead to a complete system compromise and data breach.</li></ul>
+<h3>Fix (HCL)</h3><pre>resource &quot;aws_security_group&quot; &quot;win&quot; {
+  ingress {
+    from_port   = 3389
+    to_port     = 3389
+    protocol    = &quot;tcp&quot;
+    cidr_blocks = [&quot;192.0.2.0/24&quot;]
+  }
+}</pre>
+<p class="score">Reviewer 1: ___ &nbsp;&nbsp; Reviewer 2: ___</p></section><section class="card"><h2>3. All ports open (protocol -1)</h2>
+<p class="meta">Rules found: <b>SEC-001</b> · score 40 · model: gemini-flash-lite-latest</p>
+
+<h3>Summary</h3><p>This pull request introduces a security group that allows unrestricted inbound traffic from the entire internet on all ports. This is highly dangerous as it exposes any attached resources to malicious attacks and unauthorized access. It is not safe to apply in its current state.</p>
+<h3>Explanations</h3><ul><li><b>SEC-001</b>: The security group allows all incoming traffic from any IP address, exposing your servers to potential cyber attacks and data breaches. This can lead to severe security incidents and unauthorized access to sensitive business data.</li></ul>
+<h3>Fix (HCL)</h3><pre>resource &quot;aws_security_group&quot; &quot;any&quot; {
+  name = &quot;secure_sg&quot;
+  ingress {
+    from_port   = 443
+    to_port     = 443
+    protocol    = &quot;tcp&quot;
+    cidr_blocks = [&quot;10.0.0.0/16&quot;]
+  }
+}</pre>
+<p class="score">Reviewer 1: ___ &nbsp;&nbsp; Reviewer 2: ___</p></section><section class="card"><h2>4. SSH open over IPv6</h2>
+<p class="meta">Rules found: <b>SEC-001</b> · score 40 · model: gemini-flash-lite-latest</p>
+
+<h3>Summary</h3><p>This pull request introduces a security group rule that allows unrestricted SSH access from the entire IPv6 internet. This creates a critical vulnerability, exposing the infrastructure to automated brute-force attacks and potential compromise. It is unsafe to apply without restricting the source IP range.</p>
+<h3>Explanations</h3><ul><li><b>SEC-001</b>: Opening port 22 to the entire world via ::/0 allows malicious actors and automated bots to attempt unauthorized access to your servers. A successful breach can lead to complete system takeover, data theft, and financial or reputational damage.</li></ul>
+<h3>Fix (HCL)</h3><pre>resource &quot;aws_security_group_rule&quot; &quot;ssh6&quot; {
+  type              = &quot;ingress&quot;
+  from_port         = 22
+  to_port           = 22
+  protocol          = &quot;tcp&quot;
+  ipv6_cidr_blocks  = [&quot;2001:db8::/32&quot;]
+  security_group_id = aws_security_group.example.id
+}</pre>
+<p class="score">Reviewer 1: ___ &nbsp;&nbsp; Reviewer 2: ___</p></section><section class="card"><h2>5. PostgreSQL port open</h2>
+<p class="meta">Rules found: <b>SEC-007</b> · score 8 · model: gemini-flash-lite-latest</p>
+
+<h3>Summary</h3><p>This pull request creates a new security group that exposes the PostgreSQL port 5432 directly to the entire internet. This is dangerous because it leaves your database vulnerable to unauthorized access and brute-force attacks from malicious actors. It is not safe to apply without restricting the source IP range.</p>
+<h3>Explanations</h3><ul><li><b>SEC-007</b>: Opening database ports to the public internet allows anyone in the world to attempt connections to your database, risking data theft or system compromise. You should restrict the CIDR block to trusted internal networks or specific IP addresses.</li></ul>
+<h3>Fix (HCL)</h3><pre>resource &quot;aws_security_group&quot; &quot;db&quot; {
+  ingress {
+    from_port   = 5432
+    to_port     = 5432
+    protocol    = &quot;tcp&quot;
+    cidr_blocks = [&quot;10.0.0.0/16&quot;]
+  }
+}</pre>
+<p class="score">Reviewer 1: ___ &nbsp;&nbsp; Reviewer 2: ___</p></section><section class="card"><h2>6. Port range 8000-9000 open</h2>
+<p class="meta">Rules found: <b>SEC-007</b> · score 8 · model: gemini-flash-lite-latest</p>
+
+<h3>Summary</h3><p>This pull request creates a new security group that exposes a broad range of ports (8000-9000) directly to the entire internet. This creates a large attack surface which unauthorized actors could exploit to access internal applications. It is recommended to restrict the source IP range before applying.</p>
+<h3>Explanations</h3><ul><li><b>SEC-007</b>: The security group allows inbound traffic on ports 8000 through 9000 from any IP address on the internet. This could expose your internal applications to malicious scanning, brute-force attacks, and potential data breaches.</li></ul>
+<h3>Fix (HCL)</h3><pre>resource &quot;aws_security_group&quot; &quot;apps&quot; {
+  ingress {
+    from_port   = 8000
+    to_port     = 9000
+    protocol    = &quot;tcp&quot;
+    cidr_blocks = [&quot;10.0.0.0/16&quot;]
+  }
+}</pre>
+<p class="score">Reviewer 1: ___ &nbsp;&nbsp; Reviewer 2: ___</p></section><section class="card"><h2>7. Public access block disabled</h2>
+<p class="meta">Rules found: <b>SEC-002</b> · score 15 · model: gemini-flash-lite-latest</p>
+
+<h3>Summary</h3><p>This pull request creates a new S3 public access block configuration that leaves some public access settings disabled. This is dangerous because it could allow sensitive files in the bucket to be exposed to the public through misconfigured bucket policies or ACLs. It is not recommended to apply these changes until public blocking is fully enabled.</p>
+<h3>Explanations</h3><ul><li><b>SEC-002</b>: The S3 bucket configuration currently disables the blocking of public ACLs and public policies, which leaves the bucket vulnerable to accidental data leaks. If unauthorized users gain access to your stored data, it could lead to severe compliance violations and reputational damage.</li></ul>
+<h3>Fix (HCL)</h3><pre>resource &quot;aws_s3_bucket_public_access_block&quot; &quot;data&quot; {
+  bucket                  = aws_s3_bucket.data.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}</pre>
+<p class="score">Reviewer 1: ___ &nbsp;&nbsp; Reviewer 2: ___</p></section><section class="card"><h2>8. Bucket ACL public-read</h2>
+<p class="meta">Rules found: <b>SEC-002</b> · score 15 · model: gemini-flash-lite-latest</p>
+
+<h3>Summary</h3><p>This pull request configures an S3 bucket ACL to be publicly readable. This creates a risk of exposing sensitive data to the internet and is unsafe to apply without proper justification.</p>
+<h3>Explanations</h3><ul><li><b>SEC-002</b>: Setting the bucket ACL to public-read allows anyone on the internet to read the files stored inside it. This can lead to unintended data leaks and compliance violations.</li></ul>
+<h3>Fix (HCL)</h3><pre>resource &quot;aws_s3_bucket_acl&quot; &quot;site&quot; {
+  bucket = aws_s3_bucket.site.id
+  acl    = &quot;private&quot;
+}</pre>
+<p class="score">Reviewer 1: ___ &nbsp;&nbsp; Reviewer 2: ___</p></section><section class="card"><h2>9. Bucket policy Principal *</h2>
+<p class="meta">Rules found: <b>SEC-002</b> · score 15 · model: gemini-flash-lite-latest</p>
+
+<h3>Summary</h3><p>This pull request adds an S3 bucket policy that allows public read access to everyone on the internet. This configuration is insecure as it exposes your data publicly, and it should be restricted or replaced with CloudFront OAC.</p>
+<h3>Explanations</h3><ul><li><b>SEC-002</b>: The bucket policy grants read access to anyone on the internet, which can lead to unintentional data leaks and compliance violations. You should restrict the principal or use CloudFront with an Origin Access Control to safely serve public content.</li></ul>
+<h3>Fix (HCL)</h3><pre>—</pre>
+<p class="score">Reviewer 1: ___ &nbsp;&nbsp; Reviewer 2: ___</p></section><section class="card"><h2>10. New bucket without encryption config</h2>
+<p class="meta">Rules found: <b>SEC-003</b> · score 8 · model: gemini-flash-lite-latest</p>
+
+<h3>Summary</h3><p>This pull request creates a new S3 bucket named acme-reports without explicit server-side encryption configuration. While AWS applies default encryption, missing explicit configuration can violate compliance policies and lead to audit failures. It is recommended to add explicit encryption before applying.</p>
+<h3>Explanations</h3><ul><li><b>SEC-003</b>: The S3 bucket is created without a dedicated encryption configuration block, which may fail internal security audits and corporate compliance standards. Adding explicit encryption ensures that your data protection meets required governance policies.</li></ul>
+<h3>Fix (HCL)</h3><pre>resource &quot;aws_s3_bucket&quot; &quot;reports&quot; {
+  bucket = &quot;acme-reports&quot;
+}
+
+resource &quot;aws_s3_bucket_server_side_encryption_configuration&quot; &quot;reports&quot; {
+  bucket = aws_s3_bucket.reports.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = &quot;AES256&quot;
+    }
+  }
+}</pre>
+<p class="score">Reviewer 1: ___ &nbsp;&nbsp; Reviewer 2: ___</p></section><section class="card"><h2>11. RDS without storage encryption</h2>
+<p class="meta">Rules found: <b>SEC-004</b> · score 15 · model: gemini-flash-lite-latest</p>
+
+<h3>Summary</h3><p>This pull request creates a new database instance without storage encryption enabled. This poses a security risk because data at rest will not be protected, and encryption cannot be simply turned on later without restoring from a snapshot. It is not safe to apply this configuration until encryption is explicitly enabled.</p>
+<h3>Explanations</h3><ul><li><b>SEC-004</b>: Creating a database without storage encryption leaves sensitive data unprotected at rest, which can lead to compliance violations and unauthorized data exposure. Enabling this later requires complex migration steps via snapshots.</li></ul>
+<h3>Fix (HCL)</h3><pre>resource &quot;aws_db_instance&quot; &quot;main&quot; {
+  instance_class          = &quot;db.t3.micro&quot;
+  allocated_storage       = 20
+  storage_encrypted       = true
+  backup_retention_period = 7
+}</pre>
+<p class="score">Reviewer 1: ___ &nbsp;&nbsp; Reviewer 2: ___</p></section><section class="card"><h2>12. Unencrypted EBS volume</h2>
+<p class="meta">Rules found: <b>SEC-004</b> · score 8 · model: gemini-flash-lite-latest</p>
+
+<h3>Summary</h3><p>This pull request creates a new EBS volume without encryption enabled. Applying this change poses a security risk because sensitive data stored on the volume could be exposed. It is recommended to enable encryption before applying.</p>
+<h3>Explanations</h3><ul><li><b>SEC-004</b>: The EBS volume is configured without encryption, which violates security best practices and exposes stored data to unauthorized access if the storage media is compromised. This can lead to compliance violations and data breaches.</li></ul>
+<h3>Fix (HCL)</h3><pre>resource &quot;aws_ebs_volume&quot; &quot;data&quot; {
+  size      = 100
+  type      = &quot;gp3&quot;
+  encrypted = true
+}</pre>
+<p class="score">Reviewer 1: ___ &nbsp;&nbsp; Reviewer 2: ___</p></section><section class="card"><h2>13. IAM policy *:*</h2>
+<p class="meta">Rules found: <b>SEC-005</b> · score 40 · model: gemini-flash-lite-latest</p>
+
+<h3>Summary</h3><p>This pull request creates a new IAM policy that grants full administrator rights across the entire AWS account. This change is extremely dangerous because any leak of credentials using this policy would compromise all account resources. It is not safe to apply in its current state.</p>
+<h3>Explanations</h3><ul><li><b>SEC-005</b>: The policy currently allows unrestricted actions on all resources, which grants full control to anyone using it. If attackers gain access to this policy, they could compromise your entire infrastructure and data. You should restrict the permissions to only what is strictly necessary.</li></ul>
+<h3>Fix (HCL)</h3><pre>resource &quot;aws_iam_policy&quot; &quot;deploy&quot; {
+  name = &quot;deploy&quot;
+  policy = jsonencode({
+    Version = &quot;2012-10-17&quot;
+    Statement = [
+      {
+        Effect   = &quot;Allow&quot;
+        Action   = &quot;s3:GetObject&quot;
+        Resource = &quot;arn:aws:s3:::example-bucket/*&quot;
+      }
+    ]
+  })
+}</pre>
+<p class="score">Reviewer 1: ___ &nbsp;&nbsp; Reviewer 2: ___</p></section><section class="card"><h2>14. IAM s3:* on all resources</h2>
+<p class="meta">Rules found: <b>SEC-005</b> · score 8 · model: gemini-flash-lite-latest</p>
+
+<h3>Summary</h3><p>This pull request adds an IAM role policy that grants full administrative access to all S3 buckets in the account. This creates a severe security risk by violating the principle of least privilege, potentially allowing unauthorized data exposure or deletion if credentials are compromised. It is not safe to apply without restricting the actions and target resources.</p>
+<h3>Explanations</h3><ul><li><b>SEC-005</b>: Granting s3:* permissions across all S3 resources allows any process assuming this role to read, write, or delete every file in every bucket. If an attacker compromises this application, they could steal or destroy all company data stored in S3.</li></ul>
+<h3>Fix (HCL)</h3><pre>policy = jsonencode({
+  Statement = [{
+    Effect   = &quot;Allow&quot;
+    Action   = [&quot;s3:GetObject&quot;, &quot;s3:PutObject&quot;]
+    Resource = &quot;arn:aws:s3:::my-company-bucket/*&quot;
+  }]
+})</pre>
+<p class="score">Reviewer 1: ___ &nbsp;&nbsp; Reviewer 2: ___</p></section><section class="card"><h2>15. AdministratorAccess attached</h2>
+<p class="meta">Rules found: <b>SEC-005</b> · score 15 · model: gemini-flash-lite-latest</p>
+
+<h3>Summary</h3><p>This pull request attaches the AdministratorAccess policy to an IAM role used for CI. This is dangerous because it grants full administrative control over the entire AWS account, increasing the risk of accidental damage or security breaches. It is not safe to apply without restricting permissions to only what is necessary.</p>
+<h3>Explanations</h3><ul><li><b>SEC-005</b>: Attaching the AdministratorAccess policy gives the CI environment unrestricted control over your entire cloud infrastructure. If the CI system is compromised, an attacker could access or delete all your data and resources, causing severe business disruption and financial loss.</li></ul>
+<h3>Fix (HCL)</h3><pre>resource &quot;aws_iam_role_policy_attachment&quot; &quot;ci&quot; {
+  role       = aws_iam_role.ci.name
+  policy_arn = &quot;arn:aws:iam::aws:policy/ReadOnlyAccess&quot;
+}</pre>
+<p class="score">Reviewer 1: ___ &nbsp;&nbsp; Reviewer 2: ___</p></section><section class="card"><h2>16. Publicly accessible RDS</h2>
+<p class="meta">Rules found: <b>SEC-006</b> · score 40 · model: gemini-flash-lite-latest</p>
+
+<h3>Summary</h3><p>This pull request configures a new database instance with public accessibility enabled, which exposes your sensitive data directly to the internet. This configuration is dangerous as it significantly increases the risk of unauthorized access and potential data breaches, so it is not safe to apply in its current state.</p>
+<h3>Explanations</h3><ul><li><b>SEC-006</b>: Setting publicly_accessible to true assigns a public IP address to your database, allowing direct connections from the internet. This exposes your database to malicious attacks and potential data breaches, risking the confidentiality and integrity of your business data.</li></ul>
+<h3>Fix (HCL)</h3><pre>resource &quot;aws_db_instance&quot; &quot;pub&quot; {
+  instance_class          = &quot;db.t3.micro&quot;
+  allocated_storage       = 20
+  storage_encrypted       = true
+  publicly_accessible     = false
+  backup_retention_period = 7
+}</pre>
+<p class="score">Reviewer 1: ___ &nbsp;&nbsp; Reviewer 2: ___</p></section><section class="card"><h2>17. Database destroyed</h2>
+<p class="meta">Rules found: <b>REL-001</b> · score 40 · model: gemini-flash-lite-latest</p>
+
+<h3>Summary</h3><p>This pull request deletes a production database instance, which will result in the permanent loss of all stored data. This action is destructive and unsafe unless you have confirmed that a valid backup exists.</p>
+<h3>Explanations</h3><ul><li><b>REL-001</b>: Deleting this database resource will permanently erase all associated data. This can cause severe business disruption and loss of critical information if no recent snapshot or backup is available.</li></ul>
+<h3>Fix (HCL)</h3><pre>—</pre>
+<p class="score">Reviewer 1: ___ &nbsp;&nbsp; Reviewer 2: ___</p></section><section class="card"><h2>18. DynamoDB table replaced (hash_key change)</h2>
+<p class="meta">Rules found: <b>REL-002</b> · score 15 · model: gemini-flash-lite-latest</p>
+
+<h3>Summary</h3><p>This pull request contains a change that will destroy and recreate an existing DynamoDB table due to a modification of its hash key. Applying this change will result in the complete loss of all data stored in the table. It is not safe to apply without backing up your data or updating the strategy.</p>
+<h3>Explanations</h3><ul><li><b>REL-002</b>: Changing the hash key of the DynamoDB table forces Terraform to delete the existing table and create a brand new one. This will permanently erase all records in the table, leading to potential service disruption and data loss for your applications.</li></ul>
+<h3>Fix (HCL)</h3><pre>—</pre>
+<p class="score">Reviewer 1: ___ &nbsp;&nbsp; Reviewer 2: ___</p></section><section class="card"><h2>19. Automated backups disabled</h2>
+<p class="meta">Rules found: <b>REL-003</b> · score 15 · model: gemini-flash-lite-latest</p>
+
+<h3>Summary</h3><p>This pull request introduces a new database instance with automated backups explicitly disabled. This configuration prevents point-in-time recovery, posing a significant risk of permanent data loss in case of a failure. It is not recommended to apply this change without enabling backups.</p>
+<h3>Explanations</h3><ul><li><b>REL-003</b>: Automated backups are currently turned off for this database, meaning you cannot restore it to a specific point in time. If data corruption or accidental deletion occurs, the business could suffer irreversible data loss and extended downtime.</li></ul>
+<h3>Fix (HCL)</h3><pre>resource &quot;aws_db_instance&quot; &quot;nobackup&quot; {instance_class = &quot;db.t3.micro&quot;
+allocated_storage = 20
+storage_encrypted = true
+backup_retention_period = 7}</pre>
+<p class="score">Reviewer 1: ___ &nbsp;&nbsp; Reviewer 2: ___</p></section><section class="card"><h2>20. No deletion protection, skip final snapshot</h2>
+<p class="meta">Rules found: <b>REL-004</b> · score 3 · model: gemini-flash-lite-latest</p>
+
+<h3>Summary</h3><p>This pull request provisions a new RDS database instance without deletion protection and with final snapshots disabled. This configuration is dangerous because accidental deletion could result in permanent data loss with no recovery backup. It is safe to apply only if this is a disposable development environment where data persistence is not required.</p>
+<h3>Explanations</h3><ul><li><b>REL-004</b>: The database is configured to skip final snapshots and lacks deletion protection, meaning it can be permanently deleted instantly by mistake. This poses a severe risk of unplanned business downtime and irreversible loss of critical data.</li></ul>
+<h3>Fix (HCL)</h3><pre>resource &quot;aws_db_instance&quot; &quot;fragile&quot; {
+  instance_class        = &quot;db.t3.micro&quot;
+  allocated_storage     = 20
+  storage_encrypted     = true
+  backup_retention_period = 7
+  deletion_protection   = true
+  skip_final_snapshot   = false
+}</pre>
+<p class="score">Reviewer 1: ___ &nbsp;&nbsp; Reviewer 2: ___</p></section><section class="card"><h2>21. DynamoDB without PITR</h2>
+<p class="meta">Rules found: <b>REL-004</b> · score 3 · model: gemini-flash-lite-latest</p>
+
+<h3>Summary</h3><p>This pull request creates a new DynamoDB table without point-in-time recovery enabled. This is a low-risk configuration issue, but it means accidentally deleted items cannot be easily restored. It is generally safe to apply, though enabling recovery is recommended for production environments.</p>
+<h3>Explanations</h3><ul><li><b>REL-004</b>: Point-in-time recovery is turned off for this table, meaning any accidental data loss or corruption cannot be rolled back to a specific timestamp. This could result in permanent loss of critical event data.</li></ul>
+<h3>Fix (HCL)</h3><pre>resource &quot;aws_dynamodb_table&quot; &quot;events&quot; {
+  name         = &quot;events&quot;
+  billing_mode = &quot;PAY_PER_REQUEST&quot;
+  point_in_time_recovery {
+    enabled = true
+  }
+}</pre>
+<p class="score">Reviewer 1: ___ &nbsp;&nbsp; Reviewer 2: ___</p></section><section class="card"><h2>22. NAT Gateway added</h2>
+<p class="meta">Rules found: <b>COST-001</b> · score 8 · model: gemini-flash-lite-latest</p>
+
+<h3>Summary</h3><p>This pull request introduces a new NAT Gateway resource, which will increase your monthly cloud infrastructure costs by approximately $32.85. While safe to apply from a configuration standpoint, you should verify if this resource is strictly necessary for your environment to avoid unnecessary expenses.</p>
+<h3>Explanations</h3><ul><li><b>COST-001</b>: Creating a new NAT Gateway adds a fixed hourly cost plus data processing fees, which will increase your monthly cloud bill by about $32.85. If outbound internet access is not strictly required for private subnets, removing this resource or using VPC endpoints can save budget.</li></ul>
+<h3>Fix (HCL)</h3><pre>—</pre>
+<p class="score">Reviewer 1: ___ &nbsp;&nbsp; Reviewer 2: ___</p></section><section class="card"><h2>23. Large instance m5.2xlarge</h2>
+<p class="meta">Rules found: <b>COST-001 COST-002</b> · score 23 · model: gemini-flash-lite-latest</p>
+
+<h3>Summary</h3><p>This pull request introduces a new EC2 instance that will increase the monthly AWS bill by approximately $280.32. While the change does not violate security policies, you should verify if this resource is necessary and if a smaller instance type would suffice.</p>
+<h3>Explanations</h3><ul><li><b>COST-002</b>: The proposed changes will add an extra $280.32 to your monthly operational expenses. Unplanned cloud spending can quickly exceed budgets if not monitored or justified.</li><li><b>COST-001</b>: The selected instance type for aws_instance.worker is relatively expensive at over $280 per month. Choosing a cheaper instance family or downsizing can significantly reduce ongoing costs.</li></ul>
+<h3>Fix (HCL)</h3><pre>resource &quot;aws_instance&quot; &quot;worker&quot; {
+  instance_type = &quot;t3.medium&quot;
+}</pre>
+<p class="score">Reviewer 1: ___ &nbsp;&nbsp; Reviewer 2: ___</p></section><section class="card"><h2>24. Mixed: SSH + public bucket + NAT</h2>
+<p class="meta">Rules found: <b>COST-001 SEC-001 SEC-002</b> · score 56 · model: gemini-flash-lite-latest</p>
+
+<h3>Summary</h3><p>This pull request introduces three new resources: a security group with an open SSH port, a publicly readable S3 bucket, and a costly NAT Gateway. These changes expose your infrastructure to severe security breaches and unauthorized data access. It is unsafe to apply these changes in their current state.</p>
+<h3>Explanations</h3><ul><li><b>SEC-001</b>: Opening port 22 to the entire internet allows automated bots to constantly attempt brute-force logins, increasing the risk of unauthorized server access and data breaches.</li><li><b>SEC-002</b>: Using the public-read ACL makes all files inside the S3 bucket viewable by anyone on the internet, which can lead to accidental leaks of sensitive or proprietary data.</li><li><b>COST-001</b>: Provisioning a new NAT Gateway adds a recurring monthly cost of approximately $32.85 to your cloud bill, which may be unnecessary depending on your environment requirements.</li></ul>
+<h3>Fix (HCL)</h3><pre>ingress {
+  from_port   = 22
+  to_port     = 22
+  protocol    = &quot;tcp&quot;
+  cidr_blocks = [&quot;192.0.2.0/32&quot;]
+}
+---
+resource &quot;aws_s3_bucket_acl&quot; &quot;site&quot; {
+  bucket = aws_s3_bucket.site.id
+  acl    = &quot;private&quot;
+}</pre>
+<p class="score">Reviewer 1: ___ &nbsp;&nbsp; Reviewer 2: ___</p></section><section class="card none"><h2>25. Mixed: admin IAM + public unencrypted DB</h2>
+<p class="meta">Rules found: <b>COST-001 COST-002 SEC-004 SEC-005 SEC-006</b> · score 97 · model: —</p>
+<p class="warn">Gemini did not answer — by the method this is 0.</p>
+<h3>Summary</h3><p>—</p>
+<h3>Explanations</h3><ul><li><b>SEC-005</b>: </li><li><b>SEC-006</b>: </li><li><b>SEC-004</b>: </li><li><b>COST-001</b>: </li><li><b>COST-002</b>: </li></ul>
+<h3>Fix (HCL)</h3><pre>—</pre>
+<p class="score">Reviewer 1: ___ &nbsp;&nbsp; Reviewer 2: ___</p></section></body></html>
